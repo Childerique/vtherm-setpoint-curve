@@ -168,9 +168,6 @@ Si le tableau de bord VTherm est installé, le plugin y ajoute :
   (consigne, extérieur, écart, décalage de la courbe × facteur intérieur, valeur avant arrondi,
   valeur arrondie envoyée), les deux interrupteurs du thermostat, puis le résumé des réglages
   centraux ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
-- **Onglet Tableau de bord → Courbes de consigne** : une vue d'ensemble, en lecture seule, avec les
-  courbes de tous les thermostats sur un même graphique (réglages centraux et réglages propres) et le
-  calcul de chacun dans un tableau.
 - **Vue d'ensemble de chaque VTherm over_climate** : un widget avec la valeur envoyée et la courbe en
   petit.
 

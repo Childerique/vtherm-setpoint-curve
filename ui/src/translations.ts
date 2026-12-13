@@ -217,9 +217,6 @@ export const en = {
   // Tableau des thermostats
   "table.title": "Thermostats that follow the central settings, with these settings",
   "table.thermostat": "Thermostat",
-  "table.settings": "Settings",
-  "table.central": "central",
-  "table.own": "own",
   "table.gap": "Gap",
   "table.curve": "Curve",
   "table.factor": "Factor",
@@ -230,12 +227,6 @@ export const en = {
   "table.none": "—",
 
   // Page « Courbes de consigne »
-  "page.title": "Setpoint curves",
-  "page.intro":
-    "The curves of all the thermostats managed by the plugin, with the current position of each one. The settings are changed in the general configuration (central settings) or in the menu of each thermostat.",
-  "page.central": "Central settings",
-  "page.own": "{name} (own settings)",
-  "page.none": "No thermostat is managed by the plugin.",
 
   // Widget
   "widget.title": "Setpoint curve",
@@ -438,9 +429,6 @@ const fr = {
 
   "table.title": "Thermostats qui suivent les réglages centraux, avec ces réglages",
   "table.thermostat": "Thermostat",
-  "table.settings": "Réglages",
-  "table.central": "centraux",
-  "table.own": "propres",
   "table.gap": "Écart",
   "table.curve": "Courbe",
   "table.factor": "Facteur",
@@ -450,12 +438,6 @@ const fr = {
   "table.off": "éteinte",
   "table.none": "—",
 
-  "page.title": "Courbes de consigne",
-  "page.intro":
-    "Les courbes de tous les thermostats gérés par le plugin, avec la position actuelle de chacun. Les réglages se modifient dans la configuration générale (réglages centraux) ou dans le menu de chaque thermostat.",
-  "page.central": "Réglages centraux",
-  "page.own": "{name} (réglages propres)",
-  "page.none": "Aucun thermostat n'est géré par le plugin.",
 
   "widget.title": "Courbe de consigne",
   "widget.sent": "Envoyé {value} °C",

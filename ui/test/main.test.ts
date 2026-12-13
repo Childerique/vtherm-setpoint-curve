@@ -15,7 +15,7 @@ describe("déclaration au tableau de bord", () => {
     // alertes-là sont attendues (les nôtres vont alors à la fin).
     expect(host.issues().filter((issue) => issue.code !== "target_missing")).toEqual([]);
     expect(host.resolved("general_config").map((entry) => entry.id)).toContain("vtherm_setpoint_curve.general.main");
-    expect(host.resolved("global_page").map((entry) => entry.id)).toContain("vtherm_setpoint_curve.page.curves");
+    expect(host.resolved("global_page").map((entry) => entry.id)).not.toContain("vtherm_setpoint_curve.page.curves");
     expect(host.resolved("thermostat_config").map((entry) => entry.id)).toContain("vtherm_setpoint_curve.tab.main");
   });
 
