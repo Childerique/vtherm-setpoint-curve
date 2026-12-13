@@ -172,14 +172,18 @@ class ThermostatRuntime(SettingsTarget):
         """Le problème signalé a disparu : on pourra le signaler à nouveau."""
         self._warned = None
 
-    def log_result(self, diagnostic: Diagnostic) -> None:
-        """Journal : niveau INFO quand la valeur envoyée change, DEBUG sinon."""
+    def log_result(self, diagnostic: Diagnostic, unit: str) -> None:
+        """Journal : niveau INFO quand la valeur envoyée change, DEBUG sinon.
+
+        unit : l'unité des températures de Home Assistant (°C ou °F), celle
+        des valeurs du diagnostic.
+        """
         details = diagnostic.details
         level = logging.INFO if diagnostic.value != self._last_logged else logging.DEBUG
         self._last_logged = diagnostic.value
         _LOGGER.log(
             level,
-            "%s : %s, consigne %s, VT demande %s, extérieur %s °C (%s), intérieur %s, "
+            "%s : %s, consigne %s, VT demande %s, extérieur %s %s (%s), intérieur %s, "
             "écart %s → courbe %s × facteur %s = décalage %s → %s avant arrondi → %s "
             "(pas %s, gardé par l'hystérésis : %s)",
             self.name,
@@ -187,6 +191,7 @@ class ThermostatRuntime(SettingsTarget):
             details.get(ATTR_VTHERM_SETPOINT),
             details.get(ATTR_VTHERM_REQUEST),
             details.get(ATTR_OUTDOOR),
+            unit,
             details.get(ATTR_OUTDOOR_SOURCE),
             details.get(ATTR_INDOOR),
             details.get(ATTR_GAP),

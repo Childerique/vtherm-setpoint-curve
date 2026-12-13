@@ -17,8 +17,10 @@ VTherm over_climate qui existe à ce moment-là :
 - « Courbe de consigne » est allumée s'il était dans l'ancienne liste, ou si
   la liste était vide ;
 - les deux points et le décalage maximal sont repris de l'ancienne
-  configuration si tu les avais modifiés ; sinon ce sont les nouvelles valeurs
-  par défaut (ta fonction d'origine : 10 → 1 et 15 → 0,5) ;
+  configuration si tu les avais modifiés ; sinon ce sont les valeurs par
+  défaut actuelles (10 → 1 et 15 → 0,5) ;
+- le type de courbe et tout ce qui n'était pas enregistré prennent les valeurs
+  par défaut actuelles (depuis la 0.6.3 : courbe en S, décalage maximal 2 °C) ;
 - la correction intérieure démarre éteinte (pour tester d'abord la courbe
   seule), avec l'ancien gain et les anciens facteurs.
 Ensuite les anciennes clés sont retirées de l'entrée de configuration : un

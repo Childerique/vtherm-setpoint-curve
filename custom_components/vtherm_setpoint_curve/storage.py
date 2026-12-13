@@ -145,8 +145,11 @@ def migrate_v1(data: Any) -> dict[str, Any]:
     - sinon, chaque thermostat garde ses propres réglages (il ne suit pas les
       réglages centraux), et les réglages centraux partent des valeurs par
       défaut.
-    Rien n'est perdu dans les deux cas. Le type de courbe n'existait pas : il
-    prend la valeur par défaut (la droite), à la demande de l'utilisateur.
+    Rien n'est perdu dans les deux cas. Le type de courbe n'était pas
+    enregistré : comme tout réglage absent, il prend la valeur par défaut
+    actuelle (depuis la 0.6.3 : courbe en S, décalage maximal 2 °C). Choix
+    voulu : une mise à jour depuis la 0.5 démarre sur les réglages par défaut
+    du moment pour ce qui n'était pas enregistré.
     """
     if not isinstance(data, Mapping):
         return {}

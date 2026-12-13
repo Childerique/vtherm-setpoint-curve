@@ -557,7 +557,7 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
             return
         if diagnostic.status == STATUS_OK:
             thermostat_runtime.clear_warning()
-            thermostat_runtime.log_result(diagnostic)
+            thermostat_runtime.log_result(diagnostic, self.hass.config.units.temperature_unit)
 
     def refresh(self, uid: str, thermostat: Any) -> None:
         """Appelé à chaque cycle de VT : tient le capteur de diagnostic à jour.

@@ -1331,11 +1331,14 @@ def test_migrate_v1():
     assert all(record["use_central"] for record in same["thermostats"].values())
     assert same["thermostats"]["b"]["enabled"] is False
     assert same["rounding_memory"] == {"a": {"conditions": [], "value": 16.5}}
+    # Ce qui n'était pas enregistré (le type de courbe...) prend les défauts actuels.
+    assert (same["central"]["curve_type"], same["central"]["max_offset"]) == ("logistic", 2.0)
     # Réglages différents : chacun garde les siens.
     different = migrate_v1({"thermostats": {"a": {"offset_1": 1.5}, "b": {"offset_1": 1.2}}})
     assert different["central"]["offset_1"] == 1.0
     assert not any(record["use_central"] for record in different["thermostats"].values())
     assert different["thermostats"]["a"]["offset_1"] == 1.5
+    assert (different["central"]["curve_type"], different["central"]["max_offset"]) == ("logistic", 2.0)
     # Fichier vide ou abîmé.
     assert migrate_v1(None) == {}
     assert migrate_v1({"thermostats": "x"})["thermostats"] == {}
@@ -1355,7 +1358,10 @@ async def test_two_different_thermostats_from_0_5(hass: HomeAssistant, hass_stor
     assert hass.states.get(entity_id_of(hass, "number", vtherm, "curve_offset_1")).state == "1.5"
     assert hass.states.get(central_entity_id(hass, "number", "curve_offset_1")).state == "1.0"
     await heat_at(hass, vtherm, 17.5)
-    assert sent(vtherm) == 16.0  # droite (10 ; 1,5) (15 ; 0,5) : écart 9,5 → 1,6 → 15,9 → 16,0
+    # Ses réglages : (10 ; 1,5) (15 ; 0,5), et les défauts actuels pour le reste
+    # (courbe en S, maximum 2 °C) : écart 9,5 → 1,58 → 15,92 → 16,0.
+    assert get_runtime(hass).thermostats[vt_entry.entry_id].settings.curve_type == "logistic"
+    assert sent(vtherm) == 16.0
     await cleanup(hass, vtherm, plugin)
 
 
