@@ -74,8 +74,8 @@
       "curve_type": {
         "name": "Curve type",
         "state": {
+          "logistic": "S curve",
           "line": "Line",
-          "logistic": "Logistic (S curve)",
           "formula": "Formula"
         }
       }
@@ -130,8 +130,8 @@
           "curve_type": {
             "name": "Curve type",
             "state": {
+              "logistic": "S curve",
               "line": "Line",
-              "logistic": "Logistic (S curve)",
               "formula": "Formula"
             }
           },
@@ -167,6 +167,9 @@
           },
           "curve_error_position": {
             "name": "Error position in the formula"
+          },
+          "sent_per_device": {
+            "name": "Value received by each air conditioner"
           },
           "outdoor_source": {
             "name": "Outdoor temperature source",

@@ -74,8 +74,8 @@
       "curve_type": {
         "name": "Courbe type",
         "state": {
+          "logistic": "Courbe en S",
           "line": "Droite",
-          "logistic": "Logistique (courbe en S)",
           "formula": "Formule"
         }
       }
@@ -130,8 +130,8 @@
           "curve_type": {
             "name": "Type de courbe",
             "state": {
+              "logistic": "Courbe en S",
               "line": "Droite",
-              "logistic": "Logistique (courbe en S)",
               "formula": "Formule"
             }
           },
@@ -167,6 +167,9 @@
           },
           "curve_error_position": {
             "name": "Position de l'erreur dans la formule"
+          },
+          "sent_per_device": {
+            "name": "Valeur reçue par chaque climatiseur"
           },
           "outdoor_source": {
             "name": "Source de la température extérieure",

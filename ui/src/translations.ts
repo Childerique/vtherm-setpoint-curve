@@ -37,7 +37,7 @@ export const en = {
   "section.curve": "Curve",
   "field.curve_type.label": "Type of curve",
   "curve_type.line": "Straight line through 2 points",
-  "curve_type.logistic": "S curve (original function)",
+  "curve_type.logistic": "S curve",
   "curve_type.formula": "My own formula",
   "curve_type.line.helper":
     "The line goes through the two points and goes on beyond them. The shift stays between 0 and the maximum shift.",
@@ -103,6 +103,8 @@ export const en = {
   "now.sent": "Sent to the air conditioner: {value} °C",
   "now.held": "Kept by the rounding hysteresis.",
   "now.outdoor_forced": "Outdoor temperature imposed in the plugin options.",
+  "now.per_device":
+    "Received by each air conditioner: {values}. They do not have the same step or range: the plugin chooses its value for the first one.",
   "status.ok": "Curve applied",
   "status.waiting": "Waiting for a first computation",
   "status.disabled": "Curve turned off for this thermostat",
@@ -265,7 +267,7 @@ const fr = {
   "section.curve": "Courbe",
   "field.curve_type.label": "Type de courbe",
   "curve_type.line": "Droite qui passe par 2 points",
-  "curve_type.logistic": "Courbe en S (fonction d'origine)",
+  "curve_type.logistic": "Courbe en S",
   "curve_type.formula": "Ma propre formule",
   "curve_type.line.helper":
     "La droite passe par les deux points et continue au-delà. Le décalage reste entre 0 et le décalage maximal.",
@@ -327,6 +329,8 @@ const fr = {
   "now.sent": "Envoyé au climatiseur : {value} °C",
   "now.held": "Gardé par l'hystérésis d'arrondi.",
   "now.outdoor_forced": "Température extérieure imposée dans les options du plugin.",
+  "now.per_device":
+    "Reçu par chaque climatiseur : {values}. Ils n'ont pas le même pas ou la même plage : le plugin choisit sa valeur pour le premier.",
   "status.ok": "Courbe appliquée",
   "status.waiting": "En attente d'un premier calcul",
   "status.disabled": "Courbe éteinte pour ce thermostat",

@@ -63,7 +63,7 @@ export function makeSnapshot(settings: ThermostatSettings = thermostatSettings()
       factor_min: { min: 0, max: 1, step: 0.05, unit: null },
       factor_max: { min: 1, max: 5, step: 0.05, unit: null },
     },
-    curve_types: ["line", "logistic", "formula"],
+    curve_types: ["logistic", "line", "formula"],
     formula_help: {
       variables: ["x"],
       constants: ["e", "pi"],

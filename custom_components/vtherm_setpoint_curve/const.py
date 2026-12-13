@@ -133,7 +133,7 @@ PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SELECT, Platform.SENSOR, 
 DEFAULT_ENABLED = True
 #: Un nouveau thermostat suit les réglages centraux.
 DEFAULT_USE_CENTRAL = True
-DEFAULT_CURVE_TYPE = "line"
+DEFAULT_CURVE_TYPE = "logistic"
 #: La même droite, écrite en formule : c'est ce que l'on voit en passant au type
 #: « formule », un bon point de départ.
 DEFAULT_FORMULA = "2 - 0.1 * x"
@@ -141,7 +141,7 @@ DEFAULT_GAP_1 = 10.0
 DEFAULT_OFFSET_1 = 1.0
 DEFAULT_GAP_2 = 15.0
 DEFAULT_OFFSET_2 = 0.5
-DEFAULT_MAX_OFFSET = 10.0
+DEFAULT_MAX_OFFSET = 2.0
 #: Hystérésis d'arrondi : évite d'envoyer trop souvent des changements de
 #: consigne au climatiseur, qui le mettraient en route pour rien (voir
 #: algorithm.pick_with_hysteresis). 0 = pas d'hystérésis (arrondi simple).
@@ -230,7 +230,7 @@ SWITCH_PARAMS: tuple[SwitchParam, ...] = (
 )
 
 #: Les types de courbe, dans l'ordre de la liste (les valeurs sont dans curve.py).
-CURVE_TYPE_OPTIONS: tuple[str, ...] = ("line", "logistic", "formula")
+CURVE_TYPE_OPTIONS: tuple[str, ...] = ("logistic", "line", "formula")
 
 SELECT_PARAMS: tuple[SelectParam, ...] = (
     SelectParam("curve_type", "curve_type", "mdi:chart-line", CURVE_TYPE_OPTIONS),
@@ -292,6 +292,8 @@ ATTR_VT_STEP = "vtherm_rounding_step"
 ATTR_DEVICE_OFFSET = "vtherm_device_offset"
 ATTR_STEP_SOURCE = "rounding_step_source"
 ATTR_HELD = "held_by_hysteresis"
+#: Avec plusieurs climatiseurs sur un VTherm : la valeur que reçoit chacun.
+ATTR_SENT_PER_DEVICE = "sent_per_device"
 ATTR_CURVE_ERROR = "curve_error"
 ATTR_CURVE_ERROR_POSITION = "curve_error_position"  # position de l'erreur dans la formule
 ATTR_CURVE_TYPE = "curve_type"

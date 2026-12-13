@@ -1109,6 +1109,19 @@ export abstract class CurveCardBase extends LitElement {
       if (attributes["outdoor_source"] === "forced") {
         details.push(html`<div class="detail">${t("now.outdoor_forced")}</div>`);
       }
+      // Plusieurs climatiseurs qui ne reçoivent pas la même valeur.
+      const perDevice = attributes["sent_per_device"];
+      if (typeof perDevice === "object" && perDevice !== null) {
+        const entries = Object.entries(perDevice as Record<string, unknown>);
+        const values = new Set(entries.map(([, value]) => value));
+        if (values.size > 1) {
+          const names = entries.map(([entityId, value]) => {
+            const name = this.hass?.states[entityId]?.attributes["friendly_name"];
+            return `${typeof name === "string" ? name : entityId} ${this.format(value)} °C`;
+          });
+          details.push(html`<div class="detail">${t("now.per_device", { values: names.join(", ") })}</div>`);
+        }
+      }
     } else if (typeof diagnostic.value === "number") {
       details.push(html`<div class="detail">${t("now.sent", { value: this.format(diagnostic.value) })}</div>`);
     }

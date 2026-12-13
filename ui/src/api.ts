@@ -28,7 +28,7 @@ export const CENTRAL = "central";
 export const PLUGIN_DOMAIN = "vtherm_setpoint_curve";
 
 export type CurveType = "line" | "logistic" | "formula";
-export const CURVE_TYPES: readonly CurveType[] = ["line", "logistic", "formula"];
+export const CURVE_TYPES: readonly CurveType[] = ["logistic", "line", "formula"];
 
 /** Les réglages communs aux réglages centraux et à ceux d'un thermostat. */
 // Des « type » plutôt que des « interface » : TypeScript les accepte alors là

@@ -1,4 +1,4 @@
-# VTherm Setpoint Curve (version 0.6.2)
+# VTherm Setpoint Curve (version 0.6.3)
 
 Plugin pour **Versatile Thermostat** (VT 12 ou plus récent), pour les VTherm de type `over_climate`
 (climatiseurs, pompes à chaleur air-air). Il décale la consigne envoyée au climatiseur selon l'écart
@@ -27,6 +27,10 @@ Les écrans du tableau de bord VTherm sont déjà construits (`www/vtherm-setpoi
 compiler. Ils apparaissent si le tableau de bord VTherm (`vtherm_dashboard`, version 0.4.0 ou plus
 récente) est installé. Sans lui, tout se règle avec les entités.
 
+**Mise à jour depuis la 0.6.2** : rien à faire, tes réglages enregistrés ne changent pas. Les
+nouveaux réglages par défaut (courbe en S, décalage maximal 2 °C) ne valent que pour une nouvelle
+installation ou un nouveau thermostat.
+
 **Mise à jour depuis la 0.6.1** : rien à faire. Si tu as une configuration centrale dans Versatile
 Thermostat, les réglages centraux du plugin passent sur son appareil (mêmes entités, même historique)
 et l'appareil « Courbe de consigne – réglages centraux » disparaît.
@@ -39,9 +43,8 @@ seulement `x` : une formule enregistrée avec `ecart` ou `écart` est réécrite
 - Les réglages sont repris. Si tous tes thermostats avaient les mêmes réglages de courbe, ils
   deviennent les **réglages centraux** et chaque thermostat les suit. Sinon, chaque thermostat garde
   ses propres réglages, et les réglages centraux partent des valeurs par défaut.
-- **La courbe devient une droite** passant par les mêmes deux points (c'est le nouveau type par
-  défaut). Pour retrouver exactement le calcul de la 0.5, choisis le type « Courbe en S (fonction
-  d'origine) ».
+- Les points de ta courbe sont repris ; le type de courbe devient la droite (le type par défaut de
+  la 0.6.2). Pour retrouver exactement le calcul de la 0.5, choisis le type « Courbe en S ».
 
 **Mise à jour depuis la 0.4** : rien à faire. La courbe de la 0.4 devient les réglages centraux si tu
 l'avais modifiée ; l'interrupteur « Courbe de consigne » de chaque VTherm est allumé s'il était dans
@@ -75,11 +78,11 @@ Les réglages de courbe (centraux ou propres à un thermostat) :
 
 | Entité | Défaut | Rôle |
 |---|---|---|
-| Courbe type | Droite | Droite, courbe en S ou formule (voir plus bas). |
+| Courbe type | Courbe en S | Courbe en S, droite ou formule (voir plus bas). |
 | Courbe point 1 : écart / décalage | 10 °C → 1 °C | Premier point (droite et courbe en S). |
 | Courbe point 2 : écart / décalage | 15 °C → 0,5 °C | Second point (droite et courbe en S). |
 | Courbe formule | `2 - 0.1 * x` | Ta formule (type « formule »). |
-| Courbe décalage maximal | 10 °C | Le décalage reste entre 0 et cette valeur. |
+| Courbe décalage maximal | 2 °C | Le décalage reste entre 0 et cette valeur. |
 | Courbe hystérésis d'arrondi | 0,1 °C | Évite d'envoyer trop souvent des changements de consigne au climatiseur (voir plus bas). **0 = pas d'hystérésis** (arrondi simple). |
 | Courbe correction intérieure | éteint | Module le décalage selon la température de la pièce. |
 | … correction intérieure : gain | 0,5 /°C | Sensibilité de la correction. |
@@ -101,12 +104,13 @@ tableau de bord, lui, enregistre toutes les modifications d'un coup.
 L'axe horizontal est toujours l'**écart** : consigne − extérieur en chauffage, extérieur − consigne en
 clim. Le résultat est le **décalage**, toujours gardé entre 0 et le décalage maximal.
 
-1. **Droite qui passe par 2 points** (par défaut). Au-delà des deux points, la droite continue, puis
-   reste plate quand elle atteint 0 ou le décalage maximal. Avec les points par défaut :
+1. **Courbe en S** (par défaut) : `M / (1 + exp(k × (écart − x0)))`, où M est le décalage maximal
+   et k, x0 sont calculés pour passer par les deux points. Elle tend vers M pour les petits écarts
+   et vers 0 pour les grands, sans jamais les atteindre. Le point qui a le plus grand écart doit
+   avoir le plus petit décalage, et chaque décalage doit être strictement entre 0 et M.
+2. **Droite qui passe par 2 points**. Au-delà des deux points, la droite continue, puis reste plate
+   quand elle atteint 0 ou le décalage maximal. Avec les points par défaut :
    `décalage = 2 − 0,1 × x` (x = l'écart), soit 0 à partir d'un écart de 20 °C. Elle peut aussi monter.
-2. **Courbe en S (fonction d'origine)** : `M / (1 + exp(k × (écart − x0)))`, où M est le décalage
-   maximal et k, x0 sont calculés pour passer par les deux points. Le point qui a le plus grand écart
-   doit avoir le plus petit décalage, et chaque décalage doit être strictement entre 0 et M.
 3. **Ma propre formule**, par exemple `clamp(3 - 0.12 * x, 0.5, 2.5)`.
 
 ### Écrire une formule
@@ -212,14 +216,14 @@ Une nouvelle consigne, un changement de mode ou un réglage qui modifie la valeu
 d'un arrondi simple : l'hystérésis ne retient jamais un changement que tu as demandé. La mémoire de
 l'hystérésis est enregistrée, donc une valeur gardée le reste après un redémarrage de Home Assistant.
 
-Exemples avec les réglages par défaut (droite, pas de 0,5, chauffage) :
+Exemples avec les réglages par défaut (courbe en S, maximum 2 °C, pas de 0,5, chauffage) :
 
 | Consigne | Extérieur | Écart | Décalage | Valeur brute | Envoyé |
 |---|---|---|---|---|---|
 | 17,5 | 8 | 9,5 | 1,05 | 16,45 | 16,5 |
 | 20 | 15 | 5 | 1,5 | 18,5 | 18,5 |
 | 20 | 5 | 15 | 0,5 | 19,5 | 19,5 |
-| 20 | −5 | 25 | 0 | 20 | 20,0 |
+| 20 | −5 | 25 | 0,07 | 19,93 | 20,0 |
 
 ## Température extérieure
 
@@ -285,10 +289,20 @@ logger:
 - Si le « delta de régulation » de VT est plus grand que le pas du climatiseur, VT n'envoie pas, lors
   de ses calculs ordinaires, les changements plus petits que ce delta. Le capteur peut alors montrer
   une valeur que VT n'a pas encore envoyée.
-- Avec plusieurs climatiseurs sur un même VTherm, le capteur décrit le premier de la liste.
+- Avec plusieurs climatiseurs sur un même VTherm, le plugin choisit sa valeur pour le premier de la
+  liste, et VT l'adapte ensuite au pas et à la plage de chacun. S'ils n'ont pas les mêmes, ils
+  peuvent recevoir des valeurs différentes : le capteur donne alors la valeur reçue par chacun
+  (attribut « Valeur reçue par chaque climatiseur »), et le journal le signale.
 - Le plugin ne s'ajoute pas à la liste d'auto-régulation de VT ni à ses écrans de configuration
   (VT ne le permet pas) : ses réglages sont dans ses entités et dans le tableau de bord VTherm.
-- Températures en °C.
+- Températures : le plugin travaille dans l'unité de Home Assistant (°C ou °F), celle des consignes
+  de VT ; les réglages de la courbe (écarts, décalages) sont dans cette unité. Une température
+  extérieure dans une autre unité (capteur ou météo en °F alors que HA est en °C, par exemple) est
+  convertie. Une entité sans unité est supposée dans l'unité de HA ; une entité dont l'unité n'est
+  pas une température (%...) n'est pas utilisée.
+- Le plugin a besoin de vtherm-api 0.14.1 ou plus récente (installée avec Versatile Thermostat 12).
+  Avec une version trop ancienne, il ne se charge pas et l'indique dans Paramètres → Appareils et
+  services.
 
 ## Les fichiers (chaque fichier est commenté)
 
@@ -308,7 +322,7 @@ logger:
 | `translations/` | Les textes affichés, en français et en anglais. |
 | `www/vtherm-setpoint-curve.js` | Les écrans du tableau de bord, construits (ne pas modifier à la main). |
 
-Le code source des écrans est dans `ui/src` (TypeScript, commenté). Pour le modifier :
+Les tests Python sont dans `tests/` (voir `tests/README.md`). Le code source des écrans est dans `ui/src` (TypeScript, commenté). Pour le modifier :
 `cd ui && npm ci && npm test && npm run build` (Node 22 ou plus récent) ; la construction réécrit
 `custom_components/vtherm_setpoint_curve/www/vtherm-setpoint-curve.js`.
 

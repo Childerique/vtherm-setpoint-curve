@@ -42,11 +42,12 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, Platform, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .algorithm import COOL, HEAT, Inputs, SendPath, Settings, compute, gap_for, vt_send_transform
 from .changes import ChangeError, apply_changes, curve_change_error
@@ -69,6 +70,7 @@ from .const import (
     ATTR_OFFSET,
     ATTR_OUTDOOR,
     ATTR_OUTDOOR_SOURCE,
+    ATTR_SENT_PER_DEVICE,
     ATTR_STATUS,
     ATTR_STEP,
     ATTR_STEP_SOURCE,
@@ -174,18 +176,43 @@ def hvac_mode_name(mode: Any) -> str:
     return str(mode or "").lower().rsplit(".", 1)[-1]
 
 
-def read_temperature(hass: HomeAssistant, entity_id: str) -> float | None:
-    """Température lue dans une entité HA, ou None si elle n'est pas disponible.
+#: Les unités de température que l'on sait convertir.
+_TEMPERATURE_UNITS = frozenset(unit.value for unit in UnitOfTemperature)
 
-    Pour une entité météo (weather.xxx), la température est un attribut ; pour
-    un capteur ou une entrée numérique, c'est l'état lui-même.
+
+def read_temperature(hass: HomeAssistant, entity_id: str) -> float | None:
+    """Température lue dans une entité HA, dans l'unité de Home Assistant.
+
+    Pour une entité météo (weather.xxx), la température est un attribut (son
+    unité : « temperature_unit ») ; pour un capteur ou une entrée numérique,
+    c'est l'état lui-même (son unité : « unit_of_measurement »).
+
+    Les consignes de VT sont dans l'unité de Home Assistant (°C ou °F, réglage
+    du système) : la température extérieure est convertie dans cette unité.
+    Sans unité indiquée, elle est supposée déjà dans cette unité. Une entité
+    dont l'unité n'est pas une température (%, W...) n'est pas utilisée.
+    Renvoie None si la température n'est pas disponible ou pas utilisable.
     """
     state = hass.states.get(entity_id)
     if state is None:
         return None
     if entity_id.startswith("weather."):
-        return as_number(state.attributes.get("temperature"))
-    return as_number(state.state)
+        value = as_number(state.attributes.get("temperature"))
+        unit = state.attributes.get("temperature_unit")
+    else:
+        value = as_number(state.state)
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if value is None:
+        return None
+    if unit in (None, ""):
+        return value
+    if unit not in _TEMPERATURE_UNITS:
+        _LOGGER.warning("%s : unité « %s », ce n'est pas une température : elle n'est pas utilisée", entity_id, unit)
+        return None
+    target = hass.config.units.temperature_unit
+    if unit != target:
+        value = TemperatureConverter.convert(value, unit, target)
+    return value
 
 
 @dataclass(frozen=True)
@@ -302,6 +329,40 @@ def _underlying_states(hass: HomeAssistant, thermostat: Any) -> list[tuple[str, 
     return result
 
 
+def read_send_paths(hass: HomeAssistant, thermostat: Any, regulation_step: Any) -> list[tuple[str, SendPath]]:
+    """Pour chaque climatiseur du VTherm : son identifiant et ce que VT fera de la valeur.
+
+    VT transforme la valeur du plugin pour chaque climatiseur, avec le pas, la
+    plage et (option) la température interne de chacun (voir read_send_path).
+    """
+    vt_step = as_number(regulation_step)
+    if vt_step is not None and vt_step <= 0:
+        vt_step = None
+    return [
+        (entity_id, _send_path_for(thermostat, state, vt_step)) for entity_id, state in _underlying_states(hass, thermostat)
+    ]
+
+
+def _send_path_for(thermostat: Any, state: Any, vt_step: float | None) -> SendPath:
+    """Ce que VT fait de la valeur du plugin pour un climatiseur."""
+    device_step = as_number(state.attributes.get(ATTR_TARGET_TEMP_STEP))
+    if device_step is not None and device_step <= 0:
+        device_step = None
+    device_offset = 0.0
+    if getattr(thermostat, "auto_regulation_use_device_temp", False):
+        room = as_number(getattr(thermostat, "current_temperature", None))
+        device_temperature = as_number(state.attributes.get(ATTR_CURRENT_TEMPERATURE))
+        if room is not None and device_temperature is not None:
+            device_offset = device_temperature - room
+    return SendPath(
+        regulation_step=vt_step,
+        device_step=device_step,
+        device_min=as_number(state.attributes.get(ATTR_MIN_TEMP)),
+        device_max=as_number(state.attributes.get(ATTR_MAX_TEMP)),
+        device_offset=device_offset,
+    )
+
+
 def read_send_path(hass: HomeAssistant, thermostat: Any, regulation_step: Any) -> tuple[SendPath, str]:
     """Ce que VT fera de la valeur du plugin avant de l'envoyer, et d'où vient le pas.
 
@@ -318,36 +379,22 @@ def read_send_path(hass: HomeAssistant, thermostat: Any, regulation_step: Any) -
       la pièce) : on lit les deux pour faire pareil.
 
     Avec plusieurs climatiseurs sur un même VTherm, VT fait ce calcul pour
-    chacun ; le plugin suit le premier de la liste (c'est lui que le capteur de
-    diagnostic décrit).
+    chacun ; le plugin choisit sa valeur pour le premier de la liste (c'est lui
+    que le capteur de diagnostic décrit). Si les climatiseurs n'ont pas les
+    mêmes pas ou la même plage, le capteur donne aussi la valeur que reçoit
+    chacun (attribut « sent_per_device ») et le journal le signale.
 
     Renvoie (SendPath, provenance du pas affiché : identifiant du climatiseur,
     « vtherm » s'il n'indique pas de pas, ou « default »).
     """
-    vt_step = as_number(regulation_step)
-    if vt_step is not None and vt_step <= 0:
-        vt_step = None
-    underlyings = _underlying_states(hass, thermostat)
-    if not underlyings:
+    paths = read_send_paths(hass, thermostat, regulation_step)
+    if not paths:
+        vt_step = as_number(regulation_step)
+        vt_step = vt_step if vt_step is not None and vt_step > 0 else None
         return SendPath(vt_step, None, None, None), SOURCE_VTHERM if vt_step else "default"
-    entity_id, state = underlyings[0]
-    device_step = as_number(state.attributes.get(ATTR_TARGET_TEMP_STEP))
-    if device_step is not None and device_step <= 0:
-        device_step = None
-    device_offset = 0.0
-    if getattr(thermostat, "auto_regulation_use_device_temp", False):
-        room = as_number(getattr(thermostat, "current_temperature", None))
-        device_temperature = as_number(state.attributes.get(ATTR_CURRENT_TEMPERATURE))
-        if room is not None and device_temperature is not None:
-            device_offset = device_temperature - room
-    path = SendPath(
-        regulation_step=vt_step,
-        device_step=device_step,
-        device_min=as_number(state.attributes.get(ATTR_MIN_TEMP)),
-        device_max=as_number(state.attributes.get(ATTR_MAX_TEMP)),
-        device_offset=device_offset,
-    )
-    if device_step is not None:
+    entity_id, path = paths[0]
+    vt_step = path.regulation_step
+    if path.device_step is not None:
         return path, entity_id
     return path, SOURCE_VTHERM if vt_step else "default"
 
@@ -1061,7 +1108,37 @@ class PluginRuntime:
                 ATTR_HELD: result.held_by_hysteresis,
             }
         )
+        self._check_other_devices(thermostat_runtime, thermostat, regulation_step, result.returned, details)
         return result.returned, Diagnostic(STATUS_OK, result.received, details)
+
+    def _check_other_devices(
+        self,
+        thermostat_runtime: ThermostatRuntime,
+        thermostat: Any,
+        regulation_step: Any,
+        returned: float,
+        details: dict[str, Any],
+    ) -> None:
+        """Plusieurs climatiseurs : la valeur que reçoit chacun, et un avertissement s'ils diffèrent.
+
+        Le plugin choisit sa valeur pour le premier climatiseur. VT la
+        transforme ensuite pour chacun, avec son pas et sa plage : des
+        climatiseurs différents peuvent donc recevoir des valeurs différentes.
+        """
+        paths = read_send_paths(self.hass, thermostat, regulation_step)
+        if len(paths) < 2:
+            return
+        sent = {entity_id: vt_send_transform(returned, path) for entity_id, path in paths}
+        details[ATTR_SENT_PER_DEVICE] = sent
+        if len({round(value, 6) for value in sent.values()}) > 1:
+            thermostat_runtime.warn_once(
+                "devices_differ",
+                "%s : les climatiseurs n'ont pas les mêmes pas ou la même plage de consigne ; "
+                "le plugin choisit sa valeur pour %s, et ils reçoivent %s",
+                thermostat_runtime.name,
+                paths[0][0],
+                sent,
+            )
 
     def _prepare(
         self, thermostat: Any, requested: float | None, regulation_step: Any

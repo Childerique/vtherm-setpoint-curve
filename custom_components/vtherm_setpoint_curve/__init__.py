@@ -37,7 +37,7 @@ from typing import Any
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CoreState, HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
@@ -121,6 +121,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # VT n'a pas d'API tant qu'aucun VTherm n'existe (ou après la suppression
         # du dernier). HA réessaiera de charger le plugin un peu plus tard.
         raise ConfigEntryNotReady("L'API de Versatile Thermostat n'existe pas encore (aucun VTherm chargé)")
+    # Une API trop ancienne n'a pas les fonctions dont le plugin a besoin : on
+    # s'arrête avec un message clair, plutôt qu'avec une erreur Python plus loin.
+    missing = [name for name in _REQUIRED_API_METHODS if not callable(getattr(api, name, None))]
+    if missing:
+        raise ConfigEntryError(
+            f"vtherm-api est trop ancienne (il manque {', '.join(missing)}) : "
+            f"mets à jour Versatile Thermostat (version 12 ou plus récente, vtherm-api {MIN_API_VERSION} ou plus récente)"
+        )
 
     # 2. Le fichier des réglages, puis la mémoire du plugin, rangée dans
     # hass.data pour que tous les fichiers (et les gestionnaires attachés aux
@@ -303,6 +311,10 @@ def _existing_vtherm_api(hass: HomeAssistant, api_class: Any) -> Any | None:
         return None
     # L'API existe : get_vtherm_api la renvoie sans rien créer.
     return api_class.get_vtherm_api(hass)
+
+
+#: Les fonctions de l'API de VT dont le plugin a besoin.
+_REQUIRED_API_METHODS = ("register_feature_manager", "unregister_feature_manager")
 
 
 def _warn_if_api_too_old() -> None:

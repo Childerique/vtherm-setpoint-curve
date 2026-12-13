@@ -287,6 +287,30 @@ describe("réglages d'un thermostat", () => {
     expect(chart.editable).toBe(false);
   });
 
+  it("plusieurs climatiseurs qui ne reçoivent pas la même valeur", async () => {
+    const { hass, plugin } = makeHass();
+    const snapshot = makeSnapshot();
+    const salon = snapshot.thermostats[THERMOSTAT_ID]!;
+    plugin.snapshot = {
+      ...snapshot,
+      thermostats: {
+        [THERMOSTAT_ID]: {
+          ...salon,
+          diagnostic: {
+            ...salon.diagnostic,
+            attributes: { ...salon.diagnostic.attributes, sent_per_device: { "climate.a": 16.5, "climate.b": 17 } },
+          },
+        },
+      },
+    };
+    hass.setState("climate.a", "heat", { friendly_name: "Clim A" });
+    const card = document.createElement("vtherm-setpoint-curve-config") as ThermostatCurveCard;
+    Object.assign(card, { hass, thermostatId: THERMOSTAT_ID });
+    document.body.append(card);
+    await settle(card);
+    expect(card.shadowRoot?.textContent).toContain("Received by each air conditioner: Clim A 16.5 °C, climate.b 17 °C.");
+  });
+
   it("quitter les réglages centraux montre l'éditeur, parti des réglages centraux", async () => {
     const { card, plugin } = await renderThermostat();
     plugin.snapshot = makeSnapshot(thermostatSettings({ use_central: true, gap_1: 3 }), { ...plugin.snapshot.central, gap_1: 12 });

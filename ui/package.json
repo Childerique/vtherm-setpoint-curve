@@ -1,6 +1,6 @@
 {
     "name": "vtherm-setpoint-curve-ui",
-    "version": "0.6.2",
+    "version": "0.6.3",
     "private": true,
     "description": "Écrans du plugin VTherm Setpoint Curve pour le tableau de bord VTherm",
     "type": "module",
