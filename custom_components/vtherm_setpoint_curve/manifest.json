@@ -1,0 +1,22 @@
+{
+  "domain": "vtherm_setpoint_curve",
+  "name": "VTherm Setpoint Curve",
+  "after_dependencies": [
+    "vtherm_dashboard"
+  ],
+  "codeowners": [
+    "@Childerique"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "versatile_thermostat",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/Childerique/vtherm-setpoint-curve",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Childerique/vtherm-setpoint-curve/issues",
+  "single_config_entry": true,
+  "version": "0.6.1"
+}

@@ -1,0 +1,303 @@
+{
+  "title": "VTherm Setpoint Curve",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Courbe de consigne",
+        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités de l'appareil « Courbe de consigne – réglages centraux » et des VTherm over_climate.",
+        "data": {
+          "outdoor_sensor": "Température extérieure (entité)",
+          "forced_outdoor_temperature": "Température extérieure imposée (test)"
+        },
+        "data_description": {
+          "outdoor_sensor": "Capteur, entrée numérique ou entité météo. Laisser vide pour utiliser le capteur extérieur du VTherm.",
+          "forced_outdoor_temperature": "Remplace toute autre source, pour tous les thermostats. À laisser vide en usage normal."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Le plugin est déjà installé : utilise le bouton « Configurer »."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Courbe de consigne",
+        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités de l'appareil « Courbe de consigne – réglages centraux » et des VTherm over_climate.",
+        "data": {
+          "outdoor_sensor": "Température extérieure (entité)",
+          "forced_outdoor_temperature": "Température extérieure imposée (test)"
+        },
+        "data_description": {
+          "outdoor_sensor": "Capteur, entrée numérique ou entité météo. Laisser vide pour utiliser le capteur extérieur du VTherm.",
+          "forced_outdoor_temperature": "Remplace toute autre source, pour tous les thermostats. À laisser vide en usage normal."
+        }
+      }
+    }
+  },
+  "device": {
+    "central": {
+      "name": "Courbe de consigne – réglages centraux"
+    }
+  },
+  "entity": {
+    "number": {
+      "curve_gap_1": {
+        "name": "Courbe point 1 : écart"
+      },
+      "curve_offset_1": {
+        "name": "Courbe point 1 : décalage"
+      },
+      "curve_gap_2": {
+        "name": "Courbe point 2 : écart"
+      },
+      "curve_offset_2": {
+        "name": "Courbe point 2 : décalage"
+      },
+      "curve_max_offset": {
+        "name": "Courbe décalage maximal"
+      },
+      "curve_rounding_hysteresis": {
+        "name": "Courbe hystérésis d'arrondi"
+      },
+      "curve_indoor_gain": {
+        "name": "Courbe correction intérieure : gain"
+      },
+      "curve_indoor_factor_min": {
+        "name": "Courbe correction intérieure : facteur min"
+      },
+      "curve_indoor_factor_max": {
+        "name": "Courbe correction intérieure : facteur max"
+      }
+    },
+    "select": {
+      "curve_type": {
+        "name": "Courbe type",
+        "state": {
+          "line": "Droite",
+          "logistic": "Logistique (courbe en S)",
+          "formula": "Formule"
+        }
+      }
+    },
+    "switch": {
+      "curve_enabled": {
+        "name": "Courbe de consigne"
+      },
+      "curve_use_central": {
+        "name": "Courbe : utiliser les réglages centraux"
+      },
+      "curve_indoor_correction": {
+        "name": "Courbe correction intérieure"
+      }
+    },
+    "text": {
+      "curve_formula": {
+        "name": "Courbe formule"
+      }
+    },
+    "sensor": {
+      "curve_calculated_setpoint": {
+        "name": "Courbe consigne calculée",
+        "state_attributes": {
+          "status": {
+            "name": "Statut",
+            "state": {
+              "waiting": "En attente d'un calcul",
+              "ok": "Courbe appliquée",
+              "disabled": "Désactivée",
+              "not_heating_or_cooling": "VTherm ni en chauffage ni en clim",
+              "no_outdoor_temperature": "Pas de température extérieure",
+              "invalid_curve": "Courbe invalide",
+              "device_change": "Changement fait sur l'appareil, recopié sans modification"
+            }
+          },
+          "hvac_mode": {
+            "name": "Mode du VTherm"
+          },
+          "vtherm_setpoint": {
+            "name": "Consigne du VTherm"
+          },
+          "vtherm_request": {
+            "name": "Valeur demandée par VTherm"
+          },
+          "outdoor_temperature": {
+            "name": "Température extérieure"
+          },
+          "indoor_temperature": {
+            "name": "Température intérieure"
+          },
+          "curve_type": {
+            "name": "Type de courbe",
+            "state": {
+              "line": "Droite",
+              "logistic": "Logistique (courbe en S)",
+              "formula": "Formule"
+            }
+          },
+          "use_central": {
+            "name": "Réglages centraux"
+          },
+          "gap": {
+            "name": "Écart"
+          },
+          "curve_offset": {
+            "name": "Décalage de la courbe"
+          },
+          "indoor_factor": {
+            "name": "Facteur intérieur"
+          },
+          "offset": {
+            "name": "Décalage"
+          },
+          "unrounded_setpoint": {
+            "name": "Valeur avant arrondi"
+          },
+          "rounding_step": {
+            "name": "Pas d'arrondi"
+          },
+          "vtherm_rounding_step": {
+            "name": "Pas de régulation du VTherm"
+          },
+          "vtherm_device_offset": {
+            "name": "Correction de VT (température de l'appareil)"
+          },
+          "held_by_hysteresis": {
+            "name": "Gardée par l'hystérésis"
+          },
+          "curve_error_position": {
+            "name": "Position de l'erreur dans la formule"
+          },
+          "outdoor_source": {
+            "name": "Source de la température extérieure",
+            "state": {
+              "forced": "Valeur imposée (test)",
+              "vtherm": "Capteur du VTherm"
+            }
+          },
+          "rounding_step_source": {
+            "name": "Provenance du pas",
+            "state": {
+              "vtherm": "Pas de régulation du VTherm",
+              "default": "Valeur par défaut"
+            }
+          },
+          "curve_error": {
+            "name": "Erreur de la courbe",
+            "state": {
+              "not_finite": "Valeur non numérique",
+              "same_gap": "Écarts identiques",
+              "offset_range": "Décalage hors limites",
+              "logistic_offset_range": "Courbe en S : décalage égal à 0 ou au maximum",
+              "not_decreasing": "La courbe en S ne descend pas",
+              "unknown_type": "Type de courbe inconnu",
+              "formula_empty": "Formule : vide",
+              "formula_too_long": "Formule : trop longue",
+              "formula_too_deep": "Formule : trop de parenthèses imbriquées",
+              "formula_unexpected_char": "Formule : caractère non autorisé",
+              "formula_unexpected_token": "Formule : élément inattendu",
+              "formula_unexpected_end": "Formule : incomplète",
+              "formula_missing_parenthesis": "Formule : parenthèse non fermée",
+              "formula_decimal_comma": "Formule : virgule au lieu d'un point",
+              "formula_unknown_name": "Formule : nom inconnu",
+              "formula_unknown_function": "Formule : fonction inconnue",
+              "formula_not_a_function": "Formule : ce nom n'est pas une fonction",
+              "formula_missing_arguments": "Formule : fonction sans parenthèses",
+              "formula_argument_count": "Formule : mauvais nombre d'arguments",
+              "formula_division_by_zero": "Formule : division par zéro",
+              "formula_math_domain": "Formule : calcul impossible",
+              "formula_overflow": "Formule : nombre trop grand",
+              "formula_not_finite": "Formule : résultat non numérique"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "value_out_of_range": {
+      "message": "Valeur refusée : {value} n'est pas entre {min} et {max}."
+    },
+    "wrong_type": {
+      "message": "Valeur refusée : type de valeur incorrect."
+    },
+    "unknown_field": {
+      "message": "Réglage inconnu."
+    },
+    "text_too_long": {
+      "message": "Texte refusé : au plus {max} caractères."
+    },
+    "not_for_central": {
+      "message": "Ce réglage n'existe que pour un thermostat."
+    },
+    "curve_not_finite": {
+      "message": "Réglage refusé : la courbe a besoin de nombres."
+    },
+    "curve_same_gap": {
+      "message": "Réglage refusé : les deux points ont le même écart ({gap_1} °C) ; les deux écarts doivent être différents."
+    },
+    "curve_offset_range": {
+      "message": "Réglage refusé : chaque décalage doit être compris entre 0 et le décalage maximal ({max_offset} °C). Points : écart {gap_1} → {offset_1}, écart {gap_2} → {offset_2}."
+    },
+    "curve_logistic_offset_range": {
+      "message": "Réglage refusé : pour la courbe en S, chaque décalage doit être plus grand que 0 et plus petit que le décalage maximal ({max_offset} °C), sans être égal à l'un ou à l'autre : la courbe s'en approche sans jamais les atteindre. Prends une valeur un peu à l'intérieur (par exemple 0,95 au lieu de 1 avec un maximum de 1), ou augmente le décalage maximal. Points : écart {gap_1} → {offset_1}, écart {gap_2} → {offset_2}."
+    },
+    "curve_not_decreasing": {
+      "message": "Réglage refusé : pour la courbe en S, le point qui a le plus grand écart doit avoir le plus petit décalage. Points : écart {gap_1} → {offset_1}, écart {gap_2} → {offset_2}."
+    },
+    "curve_unknown_type": {
+      "message": "Réglage refusé : type de courbe inconnu."
+    },
+    "curve_formula_empty": {
+      "message": "Réglage refusé : formule incorrecte : la formule est vide."
+    },
+    "curve_formula_too_long": {
+      "message": "Réglage refusé : formule incorrecte : la formule dépasse 255 caractères."
+    },
+    "curve_formula_too_deep": {
+      "message": "Réglage refusé : formule incorrecte : trop de parenthèses imbriquées (position {position})."
+    },
+    "curve_formula_unexpected_char": {
+      "message": "Réglage refusé : formule incorrecte : caractère « {text} » non autorisé (position {position})."
+    },
+    "curve_formula_unexpected_token": {
+      "message": "Réglage refusé : formule incorrecte : « {text} » inattendu à la position {position}."
+    },
+    "curve_formula_unexpected_end": {
+      "message": "Réglage refusé : formule incorrecte : la formule s'arrête trop tôt (position {position})."
+    },
+    "curve_formula_missing_parenthesis": {
+      "message": "Réglage refusé : formule incorrecte : parenthèse ouverte à la position {position} jamais fermée."
+    },
+    "curve_formula_decimal_comma": {
+      "message": "Réglage refusé : formule incorrecte : virgule à la position {position} : écris les décimales avec un point (0.5)."
+    },
+    "curve_formula_unknown_name": {
+      "message": "Réglage refusé : formule incorrecte : nom inconnu « {text} » (position {position}) ; la variable s'appelle x (l'écart)."
+    },
+    "curve_formula_unknown_function": {
+      "message": "Réglage refusé : formule incorrecte : fonction inconnue « {text} » (position {position})."
+    },
+    "curve_formula_not_a_function": {
+      "message": "Réglage refusé : formule incorrecte : « {text} » n'est pas une fonction (position {position})."
+    },
+    "curve_formula_missing_arguments": {
+      "message": "Réglage refusé : formule incorrecte : la fonction « {text} » a besoin de parenthèses (position {position})."
+    },
+    "curve_formula_argument_count": {
+      "message": "Réglage refusé : formule incorrecte : mauvais nombre d'arguments pour « {text} » (position {position})."
+    },
+    "curve_formula_division_by_zero": {
+      "message": "Réglage refusé : formule incorrecte : division par zéro."
+    },
+    "curve_formula_math_domain": {
+      "message": "Réglage refusé : formule incorrecte : calcul impossible (racine d'un nombre négatif, logarithme de 0…)."
+    },
+    "curve_formula_overflow": {
+      "message": "Réglage refusé : formule incorrecte : nombre trop grand."
+    },
+    "curve_formula_not_finite": {
+      "message": "Réglage refusé : formule incorrecte : le résultat n'est pas un nombre."
+    }
+  }
+}

@@ -1,0 +1,164 @@
+"""Vérification des modifications de réglages, avant de les accepter.
+
+Les réglages peuvent être modifiés de deux façons :
+- par une entité (une valeur à la fois, depuis la page de l'appareil, une
+  automatisation...) ;
+- par le tableau de bord VTherm (plusieurs valeurs d'un coup, bouton
+  « Enregistrer »).
+Les deux passent par apply_changes : les mêmes règles s'appliquent partout, et
+une modification refusée ne laisse rien à moitié enregistré.
+
+Ce fichier ne dépend pas de Home Assistant.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
+from .algorithm import Settings
+from .const import (
+    CURVE_TYPE_OPTIONS,
+    NUMBER_PARAMS,
+    SWITCH_PARAMS,
+    TEXT_PARAMS,
+    THERMOSTAT_ONLY_FIELDS,
+)
+from .curve import CURVE_FORMULA
+from .formula import FormulaError, compile_formula
+
+#: Codes d'erreur (traduits dans translations/*.json, rubrique « exceptions »,
+#: et dans le tableau de bord).
+ERROR_UNKNOWN_FIELD = "unknown_field"
+ERROR_WRONG_TYPE = "wrong_type"
+ERROR_OUT_OF_RANGE = "value_out_of_range"
+ERROR_TOO_LONG = "text_too_long"
+ERROR_NOT_FOR_CENTRAL = "not_for_central"
+
+_NUMBERS = {p.field: p for p in NUMBER_PARAMS}
+_BOOLEANS = {p.field for p in SWITCH_PARAMS}
+_TEXTS = {p.field: p.max_length for p in TEXT_PARAMS}
+
+
+class ChangeError(ValueError):
+    """Une modification refusée.
+
+    code : le code de l'erreur ; field : le réglage concerné (ou None) ;
+    details : les valeurs à insérer dans le message (minimum, maximum...).
+    Pour une courbe invalide, code vaut « curve_<code> » (voir curve.py) et
+    details peut contenir la position de l'erreur dans la formule.
+    """
+
+    def __init__(self, code: str, field: str | None = None, details: Mapping[str, Any] | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+        self.field = field
+        self.details = dict(details or {})
+
+    def as_dict(self) -> dict[str, Any]:
+        """Pour le tableau de bord (le message est traduit dans le navigateur)."""
+        return {"code": self.code, "field": self.field, "details": self.details}
+
+
+def _check_value(name: str, value: Any) -> Any:
+    """La valeur, convertie si besoin. Lève ChangeError si elle n'est pas acceptable."""
+    if name in _NUMBERS:
+        param = _NUMBERS[name]
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+            raise ChangeError(ERROR_WRONG_TYPE, name)
+        if not param.minimum <= value <= param.maximum:
+            raise ChangeError(ERROR_OUT_OF_RANGE, name, {"value": value, "min": param.minimum, "max": param.maximum})
+        return float(value)
+    if name in _BOOLEANS:
+        if not isinstance(value, bool):
+            raise ChangeError(ERROR_WRONG_TYPE, name)
+        return value
+    if name == "curve_type":
+        if value not in CURVE_TYPE_OPTIONS:
+            raise ChangeError(ERROR_WRONG_TYPE, name)
+        return value
+    if name in _TEXTS:
+        if not isinstance(value, str):
+            raise ChangeError(ERROR_WRONG_TYPE, name)
+        if len(value) > _TEXTS[name]:
+            raise ChangeError(ERROR_TOO_LONG, name, {"max": _TEXTS[name]})
+        return value
+    raise ChangeError(ERROR_UNKNOWN_FIELD, name)
+
+
+def curve_change_error(settings: Settings) -> ChangeError | None:
+    """L'erreur de courbe de ces réglages, présentée comme une modification refusée."""
+    error = settings.curve_error()
+    if error is None:
+        return None
+    details: dict[str, Any] = {
+        "gap_1": settings.gap_1,
+        "offset_1": settings.offset_1,
+        "gap_2": settings.gap_2,
+        "offset_2": settings.offset_2,
+        "max_offset": settings.max_offset,
+    }
+    if error.formula_error is not None:
+        details.update(error.formula_error.as_dict())
+    field = "formula" if error.formula_error is not None else None
+    return ChangeError(f"curve_{error.code}", field, details)
+
+
+def apply_changes(
+    settings: Settings,
+    changes: Mapping[str, Any],
+    *,
+    central: bool,
+    central_settings: Settings | None = None,
+) -> Settings:
+    """Les nouveaux réglages, ou ChangeError si une modification est refusée.
+
+    settings : les réglages actuels (centraux, ou propres au thermostat).
+    central : True pour les réglages centraux (enabled et use_central n'y
+    existent pas).
+    central_settings : pour un thermostat, les réglages centraux actuels. Quand
+    le thermostat cesse de suivre les réglages centraux, ses réglages partent
+    d'une copie des réglages centraux (pour que rien ne change à ce moment-là),
+    puis les autres modifications s'appliquent.
+
+    La courbe n'est vérifiée que si elle sert : réglages centraux, ou
+    thermostat qui ne suit pas les réglages centraux ; et la formule seulement
+    si le type de courbe choisi est « formule ».
+
+    Une formule incorrecte (ou vide) envoyée alors qu'un autre type de courbe
+    est choisi n'est pas enregistrée : la dernière formule valide est gardée.
+    C'est le cas quand on écrit une formule dans le tableau de bord, puis qu'on
+    revient à la droite sans la corriger. (L'entité « formule », elle, refuse
+    une formule incorrecte avec un message : voir text.py.)
+    """
+    values: dict[str, Any] = {}
+    for name, value in changes.items():
+        if central and name in THERMOSTAT_ONLY_FIELDS:
+            raise ChangeError(ERROR_NOT_FOR_CENTRAL, name)
+        values[name] = _check_value(name, value)
+
+    base = settings
+    leaving_central = not central and settings.use_central and values.get("use_central") is False
+    if leaving_central and central_settings is not None:
+        base = replace(central_settings, enabled=settings.enabled, use_central=False)
+    new = replace(base, **values)
+
+    if central or not new.use_central:
+        error = curve_change_error(new)
+        if error is not None:
+            raise error
+    if "formula" in values and new.curve_type != CURVE_FORMULA and formula_error(new.formula) is not None:
+        # Formule incorrecte, et qui ne sert pas : on garde la précédente.
+        new = replace(new, formula=base.formula)
+    return new
+
+
+def formula_error(text: str) -> ChangeError | None:
+    """L'erreur d'écriture d'une formule (présentée comme un refus), ou None."""
+    try:
+        compile_formula(text)
+    except FormulaError as err:
+        return ChangeError(f"curve_formula_{err.code}", "formula", err.as_dict())
+    return None

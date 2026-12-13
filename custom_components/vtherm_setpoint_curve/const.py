@@ -1,0 +1,324 @@
+"""Constantes du plugin « VTherm Setpoint Curve ».
+
+Ce fichier ne contient aucune logique, seulement des noms et des valeurs
+partagés par les autres fichiers. Les regrouper ici évite les fautes de frappe
+(une même clé écrite de deux façons) et permet de changer une valeur par défaut
+à un seul endroit.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.const import Platform
+
+# ---------------------------------------------------------------------------
+# Identité du plugin
+# ---------------------------------------------------------------------------
+
+#: Nom technique de l'intégration. Il doit être identique au nom du dossier
+#: (custom_components/vtherm_setpoint_curve) et au champ "domain" du manifest.
+DOMAIN = "vtherm_setpoint_curve"
+
+#: Nom sous lequel Versatile Thermostat (VT) range notre « gestionnaire » dans
+#: chaque thermostat (voir manager.py). Il doit rester le même d'une version à
+#: l'autre : VT s'en sert pour savoir qu'un thermostat a déjà notre gestionnaire.
+FACTORY_NAME = "setpoint_curve"
+
+#: Identifiant des réglages centraux. Les entités des réglages centraux ont un
+#: identifiant unique "central_<clé>" (au lieu de "<identifiant du VTherm>_<clé>")
+#: et sont rattachées à un appareil créé par le plugin.
+CENTRAL_UID = "central"
+
+#: Version de la bibliothèque vtherm_api (installée avec VT) pour laquelle ce
+#: plugin a été écrit. Une version plus ancienne provoque seulement un
+#: avertissement dans le journal.
+MIN_API_VERSION = "0.14.1"
+
+#: Délai (secondes) entre la DERNIÈRE modification d'un réglage et le nouvel
+#: envoi de la consigne au climatiseur. Chaque nouvelle modification relance le
+#: délai : plusieurs saisies à la suite (les deux valeurs d'un point de la
+#: courbe...) donnent un seul envoi, au lieu d'envoyer au climatiseur la
+#: consigne d'une courbe intermédiaire. Le capteur de diagnostic, lui, montre tout de suite le
+#: nouveau calcul.
+APPLY_DELAY_SEC = 10.0
+
+#: Délai (secondes) après le démarrage de HA avant de vérifier que chaque
+#: VTherm a bien reçu le gestionnaire du plugin (voir
+#: runtime.PluginRuntime.async_schedule_attach_check). Les VTherm démarrent
+#: juste après HA ; une minute leur laisse largement le temps.
+ATTACH_CHECK_DELAY_SEC = 60.0
+
+#: Version mineure de l'entrée de configuration du plugin. Elle est passée de 1
+#: à 2 avec la version 0.5 : HA appelle alors une seule fois la mise à jour des
+#: anciennes entrées (migration.py).
+CONFIG_ENTRY_MINOR_VERSION = 2
+
+# ---------------------------------------------------------------------------
+# Fichier de sauvegarde des réglages (voir storage.py)
+# ---------------------------------------------------------------------------
+
+#: Nom du fichier, dans le dossier .storage de la configuration de HA.
+STORAGE_KEY = f"{DOMAIN}.settings"
+#: Version du format du fichier. Version 2 (plugin 0.6) : réglages centraux en
+#: plus (voir storage.py pour la mise à jour d'un fichier de la version 1).
+STORAGE_VERSION = 2
+#: Délai (secondes) avant l'écriture du fichier après une modification : HA
+#: regroupe ainsi plusieurs modifications en une seule écriture.
+STORAGE_SAVE_DELAY_SEC = 5.0
+
+# ---------------------------------------------------------------------------
+# Ce que l'on lit dans Versatile Thermostat
+# ---------------------------------------------------------------------------
+
+#: Domaine (nom technique) de l'intégration Versatile Thermostat.
+VT_DOMAIN = "versatile_thermostat"
+
+# Clés de la configuration d'un VTherm, telles que VT les enregistre.
+VT_CONF_THERMOSTAT_TYPE = "thermostat_type"
+VT_THERMOSTAT_OVER_CLIMATE = "thermostat_over_climate"
+VT_CONF_AUTO_REGULATION_MODE = "auto_regulation_mode"
+VT_AUTO_REGULATION_VALVE = "auto_regulation_valve"
+VT_CONF_UNDERLYING_LIST = "underlying_entity_ids"
+
+#: Valeur de « command_cause » quand VT recopie un changement fait directement
+#: sur l'appareil (télécommande, application du fabricant...). Dans ce cas le
+#: plugin ne touche à rien, sinon il se battrait contre l'utilisateur.
+VT_CAUSE_UNDERLYING_TRACKING = "underlying_tracking"
+
+#: Attributs d'état d'une entité « climate » de Home Assistant (le climatiseur
+#: piloté par VT) : le pas de réglage de la consigne, les consignes min et max.
+ATTR_TARGET_TEMP_STEP = "target_temp_step"
+ATTR_MIN_TEMP = "min_temp"
+ATTR_MAX_TEMP = "max_temp"
+#: Température mesurée par le climatiseur lui-même (son propre capteur).
+ATTR_CURRENT_TEMPERATURE = "current_temperature"
+
+# ---------------------------------------------------------------------------
+# Écran de configuration du plugin (réglages communs à tous les thermostats)
+# ---------------------------------------------------------------------------
+
+#: Entité qui fournit la température extérieure (capteur, entrée numérique ou
+#: entité météo). Vide = on utilise celle du thermostat VT.
+CONF_OUTDOOR_SENSOR = "outdoor_sensor"
+
+#: Température extérieure imposée à la main, pour tester la courbe. Vide = pas
+#: de valeur imposée.
+CONF_FORCED_OUTDOOR = "forced_outdoor_temperature"
+
+#: Ancienne liste de thermostats (versions 0.3 et 0.4 du plugin). Elle ne sert
+#: qu'une fois, lors de la mise à jour vers la 0.5 (voir migration.py).
+LEGACY_CONF_ENTITIES = "entities"
+
+# ---------------------------------------------------------------------------
+# Types d'entités créées par le plugin
+# ---------------------------------------------------------------------------
+
+#: Home Assistant range les entités par « plateforme » : number (une valeur
+#: réglable), select (une liste de choix), switch (un interrupteur), text (un
+#: texte), sensor (une mesure en lecture seule). Chaque plateforme correspond
+#: ici à un fichier : number.py, select.py, switch.py, text.py, sensor.py.
+PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.TEXT]
+
+# ---------------------------------------------------------------------------
+# Valeurs par défaut des paramètres
+# ---------------------------------------------------------------------------
+# La courbe par défaut est une droite qui passe par les points de la fonction
+# d'origine : décalage 1 °C pour un écart de 10 °C, 0,5 °C pour un écart de
+# 15 °C. Elle continue au-delà (1,5 °C pour un écart de 5 °C...) et reste entre
+# 0 et le décalage maximal (10 °C).
+
+DEFAULT_ENABLED = True
+#: Un nouveau thermostat suit les réglages centraux.
+DEFAULT_USE_CENTRAL = True
+DEFAULT_CURVE_TYPE = "line"
+#: La même droite, écrite en formule : c'est ce que l'on voit en passant au type
+#: « formule », un bon point de départ.
+DEFAULT_FORMULA = "2 - 0.1 * x"
+DEFAULT_GAP_1 = 10.0
+DEFAULT_OFFSET_1 = 1.0
+DEFAULT_GAP_2 = 15.0
+DEFAULT_OFFSET_2 = 0.5
+DEFAULT_MAX_OFFSET = 10.0
+#: Hystérésis d'arrondi : évite d'envoyer trop souvent des changements de
+#: consigne au climatiseur, qui le mettraient en route pour rien (voir
+#: algorithm.pick_with_hysteresis). 0 = pas d'hystérésis (arrondi simple).
+DEFAULT_HYSTERESIS = 0.1
+# Correction par la température intérieure : désactivée par défaut, pour tester
+# d'abord la courbe seule. Les trois valeurs ci-dessous servent quand on
+# l'active.
+DEFAULT_INDOOR_ENABLED = False
+DEFAULT_INDOOR_GAIN = 0.5
+DEFAULT_FACTOR_MIN = 0.0
+DEFAULT_FACTOR_MAX = 1.5
+
+# ---------------------------------------------------------------------------
+# Description des entités, une par paramètre et par thermostat
+# ---------------------------------------------------------------------------
+# Chaque entité a une « clé » (key). Elle sert :
+#   - à construire son identifiant unique : "<identifiant du VTherm>_<clé>" ;
+#   - de clé de traduction : le nom affiché vient de translations/fr.json,
+#     rubrique entity -> number|switch|sensor -> <clé>.
+# Le champ « field » est le nom du réglage correspondant dans algorithm.Settings.
+
+
+@dataclass(frozen=True)
+class NumberParam:
+    """Une valeur réglable (entité « number »)."""
+
+    key: str  # clé de l'entité (identifiant unique et traduction)
+    field: str  # nom du réglage dans algorithm.Settings
+    minimum: float
+    maximum: float
+    step: float  # pas proposé dans l'interface
+    unit: str | None
+    icon: str
+    in_curve: bool  # True si la valeur fait partie de la courbe (validée avec les autres)
+    thermostat_only: bool = False  # True si le réglage n'existe pas dans les réglages centraux
+
+
+@dataclass(frozen=True)
+class SwitchParam:
+    """Un interrupteur (entité « switch »)."""
+
+    key: str
+    field: str
+    icon: str
+    thermostat_only: bool = False
+
+
+@dataclass(frozen=True)
+class SelectParam:
+    """Une liste de choix (entité « select »)."""
+
+    key: str
+    field: str
+    icon: str
+    options: tuple[str, ...]
+    thermostat_only: bool = False
+
+
+@dataclass(frozen=True)
+class TextParam:
+    """Un texte (entité « text »)."""
+
+    key: str
+    field: str
+    icon: str
+    max_length: int
+    thermostat_only: bool = False
+
+
+NUMBER_PARAMS: tuple[NumberParam, ...] = (
+    NumberParam("curve_gap_1", "gap_1", -30.0, 50.0, 0.1, "°C", "mdi:numeric-1-circle-outline", True),
+    NumberParam("curve_offset_1", "offset_1", 0.0, 20.0, 0.05, "°C", "mdi:numeric-1-circle", True),
+    NumberParam("curve_gap_2", "gap_2", -30.0, 50.0, 0.1, "°C", "mdi:numeric-2-circle-outline", True),
+    NumberParam("curve_offset_2", "offset_2", 0.0, 20.0, 0.05, "°C", "mdi:numeric-2-circle", True),
+    NumberParam("curve_max_offset", "max_offset", 0.1, 20.0, 0.1, "°C", "mdi:arrow-collapse-up", True),
+    NumberParam("curve_rounding_hysteresis", "hysteresis", 0.0, 1.0, 0.05, "°C", "mdi:sine-wave", False),
+    NumberParam("curve_indoor_gain", "indoor_gain", 0.0, 5.0, 0.05, "/°C", "mdi:home-thermometer-outline", False),
+    NumberParam("curve_indoor_factor_min", "factor_min", 0.0, 1.0, 0.05, None, "mdi:arrow-collapse-down", False),
+    NumberParam("curve_indoor_factor_max", "factor_max", 1.0, 5.0, 0.05, None, "mdi:arrow-collapse-up", False),
+)
+
+SWITCH_PARAMS: tuple[SwitchParam, ...] = (
+    SwitchParam("curve_enabled", "enabled", "mdi:chart-bell-curve", thermostat_only=True),
+    SwitchParam("curve_use_central", "use_central", "mdi:link-variant", thermostat_only=True),
+    SwitchParam("curve_indoor_correction", "indoor_enabled", "mdi:home-thermometer"),
+)
+
+#: Les types de courbe, dans l'ordre de la liste (les valeurs sont dans curve.py).
+CURVE_TYPE_OPTIONS: tuple[str, ...] = ("line", "logistic", "formula")
+
+SELECT_PARAMS: tuple[SelectParam, ...] = (
+    SelectParam("curve_type", "curve_type", "mdi:chart-line", CURVE_TYPE_OPTIONS),
+)
+
+TEXT_PARAMS: tuple[TextParam, ...] = (
+    # 255 caractères : la limite des entités « texte » de HA (et de formula.py).
+    TextParam("curve_formula", "formula", "mdi:function-variant", 255),
+)
+
+#: Les réglages propres à un thermostat : ils ne sont jamais repris des
+#: réglages centraux. Tous les autres le sont quand le thermostat suit les
+#: réglages centraux.
+THERMOSTAT_ONLY_FIELDS: frozenset[str] = frozenset(
+    p.field for p in (*NUMBER_PARAMS, *SWITCH_PARAMS, *SELECT_PARAMS, *TEXT_PARAMS) if p.thermostat_only
+)
+
+#: Clé du capteur de diagnostic (la consigne calculée et le détail du calcul).
+SENSOR_KEY = "curve_calculated_setpoint"
+
+#: Toutes les clés d'entités. Sert à retrouver, à partir de l'identifiant unique
+#: d'une entité, le VTherm auquel elle appartient (pour le ménage).
+ALL_ENTITY_KEYS: tuple[str, ...] = (
+    *(p.key for p in NUMBER_PARAMS),
+    *(p.key for p in SWITCH_PARAMS),
+    *(p.key for p in SELECT_PARAMS),
+    *(p.key for p in TEXT_PARAMS),
+    SENSOR_KEY,
+)
+
+# ---------------------------------------------------------------------------
+# Capteur de diagnostic : état du calcul et noms des attributs
+# ---------------------------------------------------------------------------
+# Les attributs ont des noms techniques en anglais ; leur nom affiché (et la
+# traduction des statuts) est dans translations/fr.json.
+
+STATUS_WAITING = "waiting"  # aucun calcul pour l'instant
+STATUS_OK = "ok"  # la courbe est appliquée
+STATUS_DISABLED = "disabled"  # interrupteur « Courbe de consigne » éteint
+STATUS_NOT_HEAT_COOL = "not_heating_or_cooling"  # VTherm arrêté ou dans un autre mode
+STATUS_NO_OUTDOOR = "no_outdoor_temperature"  # aucune température extérieure disponible
+STATUS_INVALID_CURVE = "invalid_curve"  # réglages de la courbe incohérents
+STATUS_DEVICE_CHANGE = "device_change"  # changement fait sur l'appareil, recopié tel quel
+
+ATTR_STATUS = "status"
+ATTR_HVAC_MODE = "hvac_mode"
+ATTR_VTHERM_SETPOINT = "vtherm_setpoint"
+ATTR_VTHERM_REQUEST = "vtherm_request"
+ATTR_OUTDOOR = "outdoor_temperature"
+ATTR_OUTDOOR_SOURCE = "outdoor_source"
+ATTR_INDOOR = "indoor_temperature"
+ATTR_GAP = "gap"
+ATTR_CURVE_OFFSET = "curve_offset"
+ATTR_INDOOR_FACTOR = "indoor_factor"
+ATTR_OFFSET = "offset"
+ATTR_UNROUNDED = "unrounded_setpoint"
+ATTR_STEP = "rounding_step"
+ATTR_VT_STEP = "vtherm_rounding_step"
+ATTR_DEVICE_OFFSET = "vtherm_device_offset"
+ATTR_STEP_SOURCE = "rounding_step_source"
+ATTR_HELD = "held_by_hysteresis"
+ATTR_CURVE_ERROR = "curve_error"
+ATTR_CURVE_ERROR_POSITION = "curve_error_position"  # position de l'erreur dans la formule
+ATTR_CURVE_TYPE = "curve_type"
+ATTR_USE_CENTRAL = "use_central"
+
+#: Valeurs possibles de l'attribut « source de la température extérieure »
+#: quand ce n'est pas un identifiant d'entité.
+SOURCE_FORCED = "forced"
+SOURCE_VTHERM = "vtherm"
+
+# ---------------------------------------------------------------------------
+# Tableau de bord VTherm (intégration « vtherm_dashboard », facultative)
+# ---------------------------------------------------------------------------
+# Quand le tableau de bord est installé, le plugin lui ajoute ses écrans : une
+# section dans la configuration générale (réglages centraux), une section dans
+# la configuration de chaque thermostat et un résumé sur la fiche du thermostat.
+# Ces écrans sont un module JavaScript (dossier www/, construit depuis ui/).
+
+#: Domaine de l'intégration du tableau de bord.
+DASHBOARD_DOMAIN = "vtherm_dashboard"
+#: Versions du tableau de bord avec lesquelles les écrans fonctionnent.
+DASHBOARD_VERSION = ">=0.4.0,<1.0"
+#: Adresse sous laquelle Home Assistant sert le dossier www/ du plugin.
+STATIC_URL = f"/{DOMAIN}_static"
+#: Nom du fichier du module (dans www/).
+UI_MODULE = "vtherm-setpoint-curve.js"
+
+# Commandes « websocket » : les messages que les écrans du tableau de bord
+# envoient au plugin (voir websocket_api.py).
+WS_GET = f"{DOMAIN}/get"
+WS_PREVIEW = f"{DOMAIN}/preview"
+WS_SAVE = f"{DOMAIN}/save"

@@ -1,0 +1,303 @@
+{
+  "title": "VTherm Setpoint Curve",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Setpoint curve",
+        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the entities of the device 'Courbe de consigne – réglages centraux' and of the over_climate VTherms.",
+        "data": {
+          "outdoor_sensor": "Outdoor temperature (entity)",
+          "forced_outdoor_temperature": "Forced outdoor temperature (test)"
+        },
+        "data_description": {
+          "outdoor_sensor": "Sensor, input number or weather entity. Leave empty to use the outdoor sensor of the VTherm.",
+          "forced_outdoor_temperature": "Replaces any other source, for all thermostats. Leave empty in normal use."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "The plugin is already installed: use the Configure button."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Setpoint curve",
+        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the entities of the device 'Courbe de consigne – réglages centraux' and of the over_climate VTherms.",
+        "data": {
+          "outdoor_sensor": "Outdoor temperature (entity)",
+          "forced_outdoor_temperature": "Forced outdoor temperature (test)"
+        },
+        "data_description": {
+          "outdoor_sensor": "Sensor, input number or weather entity. Leave empty to use the outdoor sensor of the VTherm.",
+          "forced_outdoor_temperature": "Replaces any other source, for all thermostats. Leave empty in normal use."
+        }
+      }
+    }
+  },
+  "device": {
+    "central": {
+      "name": "Setpoint curve – central settings"
+    }
+  },
+  "entity": {
+    "number": {
+      "curve_gap_1": {
+        "name": "Curve point 1: gap"
+      },
+      "curve_offset_1": {
+        "name": "Curve point 1: offset"
+      },
+      "curve_gap_2": {
+        "name": "Curve point 2: gap"
+      },
+      "curve_offset_2": {
+        "name": "Curve point 2: offset"
+      },
+      "curve_max_offset": {
+        "name": "Curve maximum offset"
+      },
+      "curve_rounding_hysteresis": {
+        "name": "Curve rounding hysteresis"
+      },
+      "curve_indoor_gain": {
+        "name": "Curve indoor correction: gain"
+      },
+      "curve_indoor_factor_min": {
+        "name": "Curve indoor correction: min factor"
+      },
+      "curve_indoor_factor_max": {
+        "name": "Curve indoor correction: max factor"
+      }
+    },
+    "select": {
+      "curve_type": {
+        "name": "Curve type",
+        "state": {
+          "line": "Line",
+          "logistic": "Logistic (S curve)",
+          "formula": "Formula"
+        }
+      }
+    },
+    "switch": {
+      "curve_enabled": {
+        "name": "Setpoint curve"
+      },
+      "curve_use_central": {
+        "name": "Curve: use central settings"
+      },
+      "curve_indoor_correction": {
+        "name": "Curve indoor correction"
+      }
+    },
+    "text": {
+      "curve_formula": {
+        "name": "Curve formula"
+      }
+    },
+    "sensor": {
+      "curve_calculated_setpoint": {
+        "name": "Curve calculated setpoint",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "waiting": "Waiting for a calculation",
+              "ok": "Curve applied",
+              "disabled": "Disabled",
+              "not_heating_or_cooling": "VTherm neither heating nor cooling",
+              "no_outdoor_temperature": "No outdoor temperature",
+              "invalid_curve": "Invalid curve",
+              "device_change": "Change made on the device, copied unchanged"
+            }
+          },
+          "hvac_mode": {
+            "name": "VTherm mode"
+          },
+          "vtherm_setpoint": {
+            "name": "VTherm setpoint"
+          },
+          "vtherm_request": {
+            "name": "Value requested by VTherm"
+          },
+          "outdoor_temperature": {
+            "name": "Outdoor temperature"
+          },
+          "indoor_temperature": {
+            "name": "Indoor temperature"
+          },
+          "curve_type": {
+            "name": "Curve type",
+            "state": {
+              "line": "Line",
+              "logistic": "Logistic (S curve)",
+              "formula": "Formula"
+            }
+          },
+          "use_central": {
+            "name": "Central settings"
+          },
+          "gap": {
+            "name": "Gap"
+          },
+          "curve_offset": {
+            "name": "Curve offset"
+          },
+          "indoor_factor": {
+            "name": "Indoor factor"
+          },
+          "offset": {
+            "name": "Offset"
+          },
+          "unrounded_setpoint": {
+            "name": "Value before rounding"
+          },
+          "rounding_step": {
+            "name": "Rounding step"
+          },
+          "vtherm_rounding_step": {
+            "name": "VTherm regulation step"
+          },
+          "vtherm_device_offset": {
+            "name": "VT correction (device temperature)"
+          },
+          "held_by_hysteresis": {
+            "name": "Held by hysteresis"
+          },
+          "curve_error_position": {
+            "name": "Error position in the formula"
+          },
+          "outdoor_source": {
+            "name": "Outdoor temperature source",
+            "state": {
+              "forced": "Forced value (test)",
+              "vtherm": "VTherm sensor"
+            }
+          },
+          "rounding_step_source": {
+            "name": "Step source",
+            "state": {
+              "vtherm": "VTherm regulation step",
+              "default": "Default value"
+            }
+          },
+          "curve_error": {
+            "name": "Curve error",
+            "state": {
+              "not_finite": "Not a number",
+              "same_gap": "Same gaps",
+              "offset_range": "Offset out of range",
+              "logistic_offset_range": "S curve: offset equal to 0 or to the maximum",
+              "not_decreasing": "S curve not decreasing",
+              "unknown_type": "Unknown curve type",
+              "formula_empty": "Formula: empty",
+              "formula_too_long": "Formula: too long",
+              "formula_too_deep": "Formula: too many nested parentheses",
+              "formula_unexpected_char": "Formula: character not allowed",
+              "formula_unexpected_token": "Formula: unexpected element",
+              "formula_unexpected_end": "Formula: incomplete",
+              "formula_missing_parenthesis": "Formula: unclosed parenthesis",
+              "formula_decimal_comma": "Formula: comma instead of a dot",
+              "formula_unknown_name": "Formula: unknown name",
+              "formula_unknown_function": "Formula: unknown function",
+              "formula_not_a_function": "Formula: this name is not a function",
+              "formula_missing_arguments": "Formula: function without parentheses",
+              "formula_argument_count": "Formula: wrong number of arguments",
+              "formula_division_by_zero": "Formula: division by zero",
+              "formula_math_domain": "Formula: impossible calculation",
+              "formula_overflow": "Formula: number too large",
+              "formula_not_finite": "Formula: result is not a number"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "value_out_of_range": {
+      "message": "Value refused: {value} is not between {min} and {max}."
+    },
+    "wrong_type": {
+      "message": "Value refused: wrong type of value."
+    },
+    "unknown_field": {
+      "message": "Unknown setting."
+    },
+    "text_too_long": {
+      "message": "Text refused: at most {max} characters."
+    },
+    "not_for_central": {
+      "message": "This setting only exists for a thermostat."
+    },
+    "curve_not_finite": {
+      "message": "Setting refused: the curve needs numbers."
+    },
+    "curve_same_gap": {
+      "message": "Setting refused: both points have the same gap ({gap_1} °C); the two gaps must differ."
+    },
+    "curve_offset_range": {
+      "message": "Setting refused: each offset must be between 0 and the maximum offset ({max_offset} °C). Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
+    },
+    "curve_logistic_offset_range": {
+      "message": "Setting refused: for the S curve, each offset must be above 0 and below the maximum offset ({max_offset} °C), never equal to either: the curve gets closer and closer without ever reaching them. Use a value slightly inside (for example 0.95 instead of 1 with a maximum of 1), or raise the maximum offset. Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
+    },
+    "curve_not_decreasing": {
+      "message": "Setting refused: for the S curve, the point with the larger gap must have the smaller offset. Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
+    },
+    "curve_unknown_type": {
+      "message": "Setting refused: unknown curve type."
+    },
+    "curve_formula_empty": {
+      "message": "Setting refused: incorrect formula: the formula is empty."
+    },
+    "curve_formula_too_long": {
+      "message": "Setting refused: incorrect formula: the formula is longer than 255 characters."
+    },
+    "curve_formula_too_deep": {
+      "message": "Setting refused: incorrect formula: too many nested parentheses (position {position})."
+    },
+    "curve_formula_unexpected_char": {
+      "message": "Setting refused: incorrect formula: character '{text}' is not allowed (position {position})."
+    },
+    "curve_formula_unexpected_token": {
+      "message": "Setting refused: incorrect formula: unexpected '{text}' at position {position}."
+    },
+    "curve_formula_unexpected_end": {
+      "message": "Setting refused: incorrect formula: the formula ends too early (position {position})."
+    },
+    "curve_formula_missing_parenthesis": {
+      "message": "Setting refused: incorrect formula: parenthesis opened at position {position} is never closed."
+    },
+    "curve_formula_decimal_comma": {
+      "message": "Setting refused: incorrect formula: comma at position {position}: write decimals with a dot (0.5)."
+    },
+    "curve_formula_unknown_name": {
+      "message": "Setting refused: incorrect formula: unknown name '{text}' (position {position}); the variable is called x (the gap)."
+    },
+    "curve_formula_unknown_function": {
+      "message": "Setting refused: incorrect formula: unknown function '{text}' (position {position})."
+    },
+    "curve_formula_not_a_function": {
+      "message": "Setting refused: incorrect formula: '{text}' is not a function (position {position})."
+    },
+    "curve_formula_missing_arguments": {
+      "message": "Setting refused: incorrect formula: function '{text}' needs parentheses (position {position})."
+    },
+    "curve_formula_argument_count": {
+      "message": "Setting refused: incorrect formula: wrong number of arguments for '{text}' (position {position})."
+    },
+    "curve_formula_division_by_zero": {
+      "message": "Setting refused: incorrect formula: division by zero."
+    },
+    "curve_formula_math_domain": {
+      "message": "Setting refused: incorrect formula: impossible calculation (square root of a negative number, logarithm of 0…)."
+    },
+    "curve_formula_overflow": {
+      "message": "Setting refused: incorrect formula: number too large."
+    },
+    "curve_formula_not_finite": {
+      "message": "Setting refused: incorrect formula: the result is not a number."
+    }
+  }
+}
