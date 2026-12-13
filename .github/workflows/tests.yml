@@ -1,0 +1,105 @@
+# Tests automatiques, lancés par GitHub à chaque envoi sur main et à chaque
+# proposition de modification (pull request). Gratuit pour un dépôt public.
+#
+# - python : les tests du plugin dans un vrai Home Assistant avec Versatile
+#   Thermostat. Ils utilisent les outils de test de VT : on récupère donc le
+#   dépôt de VT, on y copie le plugin et ses tests, puis on lance pytest
+#   (comme expliqué dans tests/README.md).
+#   VT_REF fixe la version de VT utilisée, pour que le résultat ne dépende que
+#   du plugin. Une fois par semaine (et à la demande, bouton « Run workflow »),
+#   les tests tournent aussi avec la dernière version de VT : une croix rouge
+#   signale alors un changement de VT qui touche le plugin.
+# - ui : les tests des écrans du tableau de bord, puis la vérification que le
+#   fichier construit www/vtherm-setpoint-curve.js correspond bien au code
+#   source de ui/src.
+
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1" # le lundi vers 5 h, heure de Paris
+  workflow_dispatch:
+
+env:
+  # Version de Versatile Thermostat avec laquelle le plugin est testé.
+  VT_REF: 8e833e2689b2ec4005f3021251950ec5475f32e9
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+
+      - name: Choisir la version de Versatile Thermostat
+        id: vt
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$VT_REF" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Récupérer Versatile Thermostat
+        uses: actions/checkout@v4
+        with:
+          repository: jmcollin78/versatile_thermostat
+          ref: ${{ steps.vt.outputs.ref }}
+          path: vt
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: vt/requirements*.txt
+
+      - name: Installer Home Assistant et les outils de test
+        run: python -m pip install -r vt/requirements_test.txt
+
+      - name: Copier le plugin et ses tests dans Versatile Thermostat
+        run: |
+          cp -r plugin/custom_components/vtherm_setpoint_curve vt/custom_components/
+          cp plugin/tests/test_algorithm.py vt/tests/test_zz_sc_algorithm.py
+          cp plugin/tests/test_formula.py vt/tests/test_zz_sc_formula.py
+          cp plugin/tests/test_integration.py vt/tests/test_zz_sc_integration.py
+
+      - name: Lancer les tests
+        working-directory: vt
+        run: python -m pytest -q -p no:cacheprovider tests/test_zz_sc_algorithm.py tests/test_zz_sc_formula.py tests/test_zz_sc_integration.py
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Vérifier les types
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Lancer les tests
+        run: npm test
+
+      - name: Reconstruire les écrans et comparer avec le fichier publié
+        run: |
+          npm run build
+          git diff --exit-code -- ../custom_components/vtherm_setpoint_curve/www/vtherm-setpoint-curve.js

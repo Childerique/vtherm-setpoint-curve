@@ -21,3 +21,7 @@ cp /chemin/vers/vtherm-setpoint-curve/tests/test_formula.py tests/test_zz_sc_for
 cp /chemin/vers/vtherm-setpoint-curve/tests/test_integration.py tests/test_zz_sc_integration.py
 python -m pytest tests/test_zz_sc_algorithm.py tests/test_zz_sc_formula.py tests/test_zz_sc_integration.py
 ```
+
+Ces tests tournent aussi tout seuls sur GitHub à chaque envoi (onglet « Actions », fichier
+`.github/workflows/tests.yml`), avec les tests des écrans du tableau de bord. Une fois par semaine,
+ils tournent aussi avec la dernière version de Versatile Thermostat.
