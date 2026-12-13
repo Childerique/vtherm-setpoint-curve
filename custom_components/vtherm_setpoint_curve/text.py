@@ -81,5 +81,5 @@ class CurveText(CurveEntity, TextEntity):
             # pas, voir changes.apply_changes).
             error = formula_error(value)
             if error is not None:
-                raise_change_error(error)
+                raise_change_error(self._runtime.hass, error)
         self._apply({self._param.field: value})

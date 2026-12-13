@@ -115,7 +115,8 @@ clim. Le résultat est le **décalage**, toujours gardé entre 0 et le décalage
 
 ### Écrire une formule
 
-- **Variable** : `x`, l'écart en °C. **Constantes** : `pi`, `e`.
+- **Variable** : `x`, l'écart en °C. **Constantes** : `pi`, `e`. Une formule s'écrit toujours en °C
+  (x en °C, résultat : un décalage en °C), même si Home Assistant est en °F : le plugin convertit.
 - **Opérations** : `+ - * /`, `^` (puissance ; `**` marche aussi), parenthèses. Priorités habituelles :
   `-2^2` vaut −4, `2^3^2` vaut 2^9.
 - **Comparaisons** : `< <= > >= == !=` valent 1 (vrai) ou 0 (faux).
@@ -229,7 +230,7 @@ Exemples avec les réglages par défaut (courbe en S, maximum 2 °C, pas de 0,5,
 
 Par ordre de priorité :
 1. **Température extérieure imposée (test)**, dans la configuration du plugin (bouton
-   « Configurer »), dans l'unité de Home Assistant. Elle remplace toute autre source, pour tous les thermostats. Elle est faite pour
+   « Configurer »), saisie dans l'unité de Home Assistant (enregistrée en °C). Elle remplace toute autre source, pour tous les thermostats. Elle est faite pour
    essayer la courbe ; laisse ce champ vide en usage normal.
 2. **Température extérieure (entité)**, dans la configuration du plugin : un capteur, une entrée
    numérique ou une entité météo.
@@ -289,14 +290,18 @@ logger:
 - Si le « delta de régulation » de VT est plus grand que le pas du climatiseur, VT n'envoie pas, lors
   de ses calculs ordinaires, les changements plus petits que ce delta. Le capteur peut alors montrer
   une valeur que VT n'a pas encore envoyée.
-- Avec plusieurs climatiseurs sur un même VTherm, le plugin choisit sa valeur pour le premier de la
-  liste, et VT l'adapte ensuite au pas et à la plage de chacun. S'ils n'ont pas les mêmes, ils
+- Avec plusieurs climatiseurs sur un même VTherm, le **premier de la liste des climatiseurs du
+  VTherm** sert de référence : le plugin choisit sa valeur (arrondi, hystérésis) pour son pas et sa
+  plage, et VT l'adapte ensuite au pas et à la plage de chacun des autres. S'ils n'ont pas les mêmes, ils
   peuvent recevoir des valeurs différentes : le capteur donne alors la valeur reçue par chacun
   (attribut « Valeur reçue par chaque climatiseur »), et le journal le signale.
 - Le plugin ne s'ajoute pas à la liste d'auto-régulation de VT ni à ses écrans de configuration
   (VT ne le permet pas) : ses réglages sont dans ses entités et dans le tableau de bord VTherm.
-- Températures : le plugin travaille dans l'unité de Home Assistant (°C ou °F), celle des consignes
-  de VT ; les réglages de la courbe (écarts, décalages) sont dans cette unité. Une température
+- Températures : les réglages du plugin (écarts, décalages, hystérésis, gain, température imposée)
+  sont **toujours enregistrés en °C**. Avec Home Assistant en °F, ils sont affichés et saisis en °F
+  (entités, tableau de bord, configuration) et convertis ; changer l'unité de Home Assistant ne
+  change donc pas la courbe. Les consignes et le capteur de diagnostic sont dans l'unité de Home
+  Assistant, comme dans VT. Les formules s'écrivent toujours en °C. Une température
   extérieure dans une autre unité (capteur ou météo en °F alors que HA est en °C, par exemple) est
   convertie. Une entité sans unité est supposée dans l'unité de HA ; une entité dont l'unité n'est
   pas une température (%...) n'est pas utilisée.
@@ -312,6 +317,7 @@ logger:
 | `runtime.py` | La mémoire du plugin : lien entre les entités, VT, le calcul et le tableau de bord. |
 | `manager.py` | Ce que VT appelle avant d'envoyer une consigne. |
 | `algorithm.py`, `curve.py` | Le calcul lui-même, sans Home Assistant. |
+| `units.py` | Les conversions °C ↔ °F (réglages enregistrés en °C, affichés dans l'unité de HA). |
 | `formula.py` | La lecture et le calcul des formules (sans `eval`). |
 | `changes.py` | La vérification des réglages modifiés (entités et tableau de bord). |
 | `storage.py` | Le fichier des réglages, et sa mise à jour depuis la 0.5. |

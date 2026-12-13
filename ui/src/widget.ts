@@ -17,7 +17,7 @@ import type { Preview } from "./api.js";
 import type { ChartModel } from "./chart.js";
 import { KEY_SENSOR, KEY_USE_CENTRAL, entityOf, stateOf } from "./entities.js";
 import { formatNumber, statusText } from "./settings.js";
-import { t } from "./translations.js";
+import { t, useTemperatureUnit } from "./translations.js";
 
 export class SetpointCurveWidget extends LitElement {
   static override styles = css`
@@ -121,6 +121,7 @@ export class SetpointCurveWidget extends LitElement {
   }
 
   protected override render(): TemplateResult {
+    useTemperatureUnit(this.hass);
     const hass = this.hass;
     if (hass === undefined) {
       return html``;

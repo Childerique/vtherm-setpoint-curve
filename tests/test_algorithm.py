@@ -3,6 +3,7 @@
 import itertools
 import math
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -466,3 +467,85 @@ def test_never_above_request_in_heat_and_on_the_device_grid():
         result = compute(settings, _inputs(requested=setpoint, setpoint=setpoint, outdoor=outdoor, path=path))
         assert result.value <= vt_send_transform(setpoint, path) + 1e-9
         assert abs((result.value - 7.0) / step - round((result.value - 7.0) / step)) < 1e-6
+
+
+# --- Home Assistant en °F (réglages toujours en °C, voir units.py) ---------------
+
+
+def _to_f(celsius):
+    return celsius * 1.8 + 32
+
+
+@pytest.mark.parametrize("settings", [Settings(), LINE, Settings(curve_type=CURVE_FORMULA, formula="2 - 0.1 * x")], ids=["S", "droite", "formule"])
+@pytest.mark.parametrize("mode,setpoint,outdoor,indoor", [(HEAT, 17.5, 8.0, 18.5), (HEAT, 21.0, -3.0, 20.0), (COOL, 24.0, 33.5, 25.0)])
+def test_fahrenheit_gives_the_same_physical_result(settings, mode, setpoint, outdoor, indoor):
+    """Les mêmes réglages (en °C) donnent le même décalage physique, que HA soit en °C ou en °F."""
+    settings = replace(settings, indoor_enabled=True)
+    # Pas d'arrondi gênant : pas de 0,01 de part et d'autre, bornes larges.
+    path_c = SendPath(0.01, 0.01, -100.0, 200.0)
+    celsius = compute(settings, Inputs(mode, setpoint, setpoint, outdoor, indoor, path_c), None)
+    fahrenheit = compute(
+        settings, Inputs(mode, _to_f(setpoint), _to_f(setpoint), _to_f(outdoor), _to_f(indoor), path_c, scale=1.8), None
+    )
+    assert fahrenheit.gap == pytest.approx(celsius.gap * 1.8)
+    assert fahrenheit.curve_offset == pytest.approx(celsius.curve_offset * 1.8)
+    assert fahrenheit.indoor_factor == pytest.approx(celsius.indoor_factor)
+    assert fahrenheit.offset == pytest.approx(celsius.offset * 1.8)
+    assert fahrenheit.unrounded == pytest.approx(_to_f(celsius.unrounded))
+
+
+def test_fahrenheit_hysteresis_is_converted():
+    """L'hystérésis (0,1 °C) vaut 0,18 °F : une valeur gardée en °C l'est aussi en °F."""
+    settings = Settings(hysteresis=0.1)
+    path = SendPath(0.5, 0.5, 0.0, 200.0)
+    # Consigne 63,5 °F (17,5 °C), dehors 46,4 °F (8 °C) : 61,601 °F avant arrondi.
+    inputs = Inputs(HEAT, 63.5, 63.5, 46.4, 63.5, path, scale=1.8)
+    first = compute(settings, inputs, None)
+    assert first.unrounded == pytest.approx(61.601, abs=1e-3) and first.received == 61.5
+    # Valeur précédente 62,0 : la frontière avec 61,5 est à 61,75. Elle est
+    # gardée tant que la valeur brute reste au-dessus de 61,75 − h : avec
+    # h = 0,18 °F (0,1 °C converti), 61,57 → gardée ; avec 0,1 non converti,
+    # 61,65 → elle ne le serait pas.
+    held = compute(settings, inputs, 62.0)
+    assert held.held_by_hysteresis is True and held.received == 62.0
+    not_held = compute(replace(settings, hysteresis=0.05), inputs, 62.0)  # 0,09 °F
+    assert not_held.held_by_hysteresis is False and not_held.received == 61.5
+
+
+def test_units_conversions():
+    from custom_components.vtherm_setpoint_curve.units import (  # noqa: PLC0415
+        changes_from_display,
+        details_to_display,
+        display_step,
+        from_display,
+        record_to_display,
+        to_display,
+    )
+
+    # En °C : rien ne change.
+    assert to_display("gap_1", 10.0, 1.0) == 10.0 and from_display("indoor_gain", 0.5, 1.0) == 0.5
+    assert display_step("hysteresis", 0.05, 1.0) == 0.05
+    # En °F : écarts × 1,8 ; gain par degré ÷ 1,8 ; facteurs sans unité.
+    assert to_display("gap_1", 10.0, 1.8) == 18.0
+    assert to_display("hysteresis", 0.1, 1.8) == 0.18
+    assert to_display("indoor_gain", 0.5, 1.8) == 0.2778
+    assert to_display("factor_max", 1.5, 1.8) == 1.5
+    # Le retour en °C n'a pas de « bruit » de virgule flottante.
+    assert from_display("hysteresis", 0.18, 1.8) == 0.1
+    assert from_display("gap_1", 27.0, 1.8) == 15.0
+    assert from_display("indoor_gain", 0.2778, 1.8) == pytest.approx(0.5, abs=1e-4)
+    # Aller-retour d'une valeur saisie en °F : on retrouve ce qui a été saisi.
+    for value in (1.0, 0.18, 3.6, 17.3, -4.5):
+        assert to_display("offset_1", from_display("offset_1", value, 1.8), 1.8) == value
+    # Pas proposé dans l'interface : plus fin en °F.
+    assert display_step("hysteresis", 0.05, 1.8) == 0.01 and display_step("indoor_gain", 0.05, 1.8) == 0.0001
+    assert display_step("factor_min", 0.05, 1.8) == 0.05
+    # Enregistrements complets et modifications saisies.
+    record = record_to_display({"gap_1": 10.0, "curve_type": "line", "enabled": True, "factor_min": 0.0}, 1.8)
+    assert record == {"gap_1": 18.0, "curve_type": "line", "enabled": True, "factor_min": 0.0}
+    changes = changes_from_display({"max_offset": 3.6, "gap_1": "10", "use_central": False}, 1.8)
+    assert changes == {"max_offset": 2.0, "gap_1": "10", "use_central": False}
+    # Messages d'erreur : les valeurs du réglage, et les points de la courbe.
+    details = details_to_display("max_offset", {"value": 1000.0, "min": 0.1, "max": 20.0}, 1.8)
+    assert details == {"value": 1800.0, "min": 0.18, "max": 36.0}
+    assert details_to_display(None, {"gap_1": 10.0, "position": 3}, 1.8) == {"gap_1": 18.0, "position": 3}

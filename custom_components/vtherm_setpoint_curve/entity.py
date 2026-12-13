@@ -31,7 +31,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, NoReturn
 
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType
@@ -39,6 +39,7 @@ from homeassistant.helpers.entity import Entity
 
 from .changes import ChangeError
 from .const import CENTRAL_UID, DOMAIN
+from .units import details_to_display, temperature_scale
 
 if TYPE_CHECKING:
     from .runtime import PluginRuntime, SettingsTarget
@@ -132,15 +133,22 @@ class CurveEntity(Entity):
         try:
             self._runtime.async_change_settings(self._target, changes)
         except ChangeError as err:
-            raise_change_error(err)
+            raise_change_error(self._runtime.hass, err)
 
 
-def raise_change_error(err: ChangeError) -> NoReturn:
-    """Refuse une modification avec un message lisible (ServiceValidationError)."""
+def raise_change_error(hass: HomeAssistant, err: ChangeError) -> NoReturn:
+    """Refuse une modification avec un message lisible (ServiceValidationError).
+
+    Les valeurs du message sont données dans l'unité de Home Assistant (les
+    réglages sont enregistrés en °C, voir units.py) ; {unit} est cette unité.
+    """
+    details = details_to_display(err.field, err.details, temperature_scale(hass))
+    placeholders = {name: _fmt(value) for name, value in details.items()}
+    placeholders["unit"] = "°F" if temperature_scale(hass) != 1.0 else "°C"
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key=err.code,
-        translation_placeholders={name: _fmt(value) for name, value in err.details.items()},
+        translation_placeholders=placeholders,
     ) from err
 
 

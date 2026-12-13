@@ -31,8 +31,11 @@ FACTORY_NAME = "setpoint_curve"
 CENTRAL_UID = "central"
 
 #: Version de la bibliothèque vtherm_api (installée avec VT) pour laquelle ce
-#: plugin a été écrit. Une version plus ancienne provoque seulement un
-#: avertissement dans le journal.
+#: plugin a été écrit. Deux vérifications au chargement (voir __init__.py) :
+#: - les fonctions de l'API dont le plugin a besoin doivent exister, sinon le
+#:   plugin refuse de se charger avec un message clair ;
+#: - si la version est plus ancienne que celle-ci mais que ces fonctions
+#:   existent, le plugin se charge, avec un simple avertissement.
 MIN_API_VERSION = "0.14.1"
 
 #: Délai (secondes) entre la DERNIÈRE modification d'un réglage et le nouvel
@@ -49,10 +52,13 @@ APPLY_DELAY_SEC = 10.0
 #: juste après HA ; une minute leur laisse largement le temps.
 ATTACH_CHECK_DELAY_SEC = 60.0
 
-#: Version mineure de l'entrée de configuration du plugin. Elle est passée de 1
-#: à 2 avec la version 0.5 : HA appelle alors une seule fois la mise à jour des
-#: anciennes entrées (migration.py).
-CONFIG_ENTRY_MINOR_VERSION = 2
+#: Version mineure de l'entrée de configuration du plugin. HA appelle une seule
+#: fois la mise à jour d'une entrée plus ancienne (async_migrate_entry dans
+#: __init__.py) :
+#: - 1 → 2 (version 0.5) : l'ancien format des versions 0.2 à 0.4 (migration.py) ;
+#: - 2 → 3 (version 0.6.3) : la température extérieure imposée est désormais
+#:   enregistrée en °C, comme tous les réglages du plugin (voir units.py).
+CONFIG_ENTRY_MINOR_VERSION = 3
 
 # ---------------------------------------------------------------------------
 # Fichier de sauvegarde des réglages (voir storage.py)
@@ -125,17 +131,21 @@ PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SELECT, Platform.SENSOR, 
 # ---------------------------------------------------------------------------
 # Valeurs par défaut des paramètres
 # ---------------------------------------------------------------------------
-# La courbe par défaut est une droite qui passe par les points de la fonction
-# d'origine : décalage 1 °C pour un écart de 10 °C, 0,5 °C pour un écart de
-# 15 °C. Elle continue au-delà (1,5 °C pour un écart de 5 °C...) et reste entre
-# 0 et le décalage maximal (10 °C).
+# Depuis la 0.6.3, la courbe par défaut est la courbe en S (logistique) qui
+# passe par deux points : décalage 1 °C pour un écart de 10 °C, 0,5 °C pour un
+# écart de 15 °C. Elle tend vers le décalage maximal (2 °C) pour les petits
+# écarts et vers 0 pour les grands, sans les atteindre.
+#
+# Tous les réglages sont en °C, même si Home Assistant est en °F (voir
+# units.py). Ces valeurs par défaut ne servent qu'aux réglages pas encore
+# enregistrés (nouvelle installation, nouveau thermostat).
 
 DEFAULT_ENABLED = True
 #: Un nouveau thermostat suit les réglages centraux.
 DEFAULT_USE_CENTRAL = True
 DEFAULT_CURVE_TYPE = "logistic"
-#: La même droite, écrite en formule : c'est ce que l'on voit en passant au type
-#: « formule », un bon point de départ.
+#: Une formule de départ quand on choisit le type « formule » : la droite qui
+#: passe par les deux points par défaut (x : l'écart en °C).
 DEFAULT_FORMULA = "2 - 0.1 * x"
 DEFAULT_GAP_1 = 10.0
 DEFAULT_OFFSET_1 = 1.0

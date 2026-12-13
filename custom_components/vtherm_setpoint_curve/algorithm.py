@@ -161,6 +161,11 @@ class Inputs:
     path: SendPath  # les arrondis et bornes que VT applique ensuite
     min_temp: float | None = None  # consigne minimale autorisée par le VTherm
     max_temp: float | None = None  # consigne maximale autorisée par le VTherm
+    # Unités. Les températures ci-dessus sont dans l'unité de Home Assistant
+    # (celle de VT) ; les réglages du plugin sont toujours en °C (voir
+    # units.py). scale = degrés de l'unité de HA pour 1 °C d'écart : 1 en °C,
+    # 1,8 en °F.
+    scale: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -171,10 +176,10 @@ class Result:
     dans les attributs du capteur de diagnostic.
     """
 
-    gap: float  # écart
-    curve_offset: float  # décalage donné par la courbe
+    gap: float  # écart (unité de Home Assistant)
+    curve_offset: float  # décalage donné par la courbe (unité de Home Assistant)
     indoor_factor: float  # facteur de la correction intérieure (1 si désactivée)
-    offset: float  # décalage après correction
+    offset: float  # décalage après correction (unité de Home Assistant)
     unrounded: float  # valeur avant arrondi
     value: float  # valeur choisie par le plugin (sur la grille des valeurs possibles)
     returned: float  # valeur rendue à VT (VT la transforme ensuite en « value »)
@@ -342,7 +347,7 @@ def gap_for(mode: str, setpoint: float, outdoor: float) -> float:
     return setpoint - outdoor if mode == HEAT else outdoor - setpoint
 
 
-def indoor_factor(settings: Settings, mode: str, setpoint: float, indoor: float | None) -> float:
+def indoor_factor(settings: Settings, mode: str, setpoint: float, indoor: float | None, scale: float = 1.0) -> float:
     """Facteur de la correction intérieure (1 = pas de correction).
 
     e = consigne − pièce en chauffage, pièce − consigne en clim.
@@ -353,10 +358,13 @@ def indoor_factor(settings: Settings, mode: str, setpoint: float, indoor: float 
 
     Exemple (gain 0,5, consigne 20, chauffage) : pièce à 21 → 1,5 ; à 20 → 1 ;
     à 19 → 0,5 ; à 18 → 0 (avec un facteur minimal de 0).
+
+    Le gain est réglé par °C : avec Home Assistant en °F (scale = 1,8), l'écart
+    e est d'abord ramené en °C.
     """
     if not settings.indoor_enabled or indoor is None:
         return 1.0
-    error = setpoint - indoor if mode == HEAT else indoor - setpoint
+    error = (setpoint - indoor if mode == HEAT else indoor - setpoint) / scale
     factor = 1.0 - settings.indoor_gain * error
     return max(settings.factor_min, min(settings.factor_max, factor))
 
@@ -379,11 +387,14 @@ def compute(settings: Settings, inputs: Inputs, previous: float | None = None) -
 
     # 1 et 2 : écart, puis décalage donné par la courbe (droite, logistique ou
     # formule, toujours entre 0 et le décalage maximal).
+    # La courbe est réglée en °C : l'écart est ramené en °C pour la courbe, et
+    # le décalage obtenu repasse dans l'unité de Home Assistant (scale = 1 en °C).
+    scale = inputs.scale
     gap = gap_for(inputs.mode, inputs.setpoint, inputs.outdoor)
-    curve_offset = settings.curve()(gap)
+    curve_offset = settings.curve()(gap / scale) * scale
 
     # 3 : correction intérieure.
-    factor = indoor_factor(settings, inputs.mode, inputs.setpoint, inputs.indoor)
+    factor = indoor_factor(settings, inputs.mode, inputs.setpoint, inputs.indoor, scale)
     offset = curve_offset * factor
 
     # 4 : on retire le décalage en chauffage, on l'ajoute en clim.
@@ -427,7 +438,7 @@ def compute(settings: Settings, inputs: Inputs, previous: float | None = None) -
         received = vt_send_transform(inputs.requested, inputs.path)
         return Result(gap, curve_offset, factor, offset, unrounded, without_plugin, inputs.requested, False, received)
 
-    value, held = pick_with_hysteresis(unrounded, allowed, settings.hysteresis, previous)
+    value, held = pick_with_hysteresis(unrounded, allowed, settings.hysteresis * scale, previous)
 
     # La valeur à rendre à VT : la valeur elle-même si VT la laisse telle quelle
     # (le cas habituel), sinon le nombre qui, transformé par VT, la donne.

@@ -191,7 +191,7 @@ async def test_config_flow(hass: HomeAssistant):
     assert result["data"] == {"outdoor_sensor": None, "forced_outdoor_temperature": None}
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(SC_DOMAIN)[0]
-    assert (entry.version, entry.minor_version) == (1, 2)
+    assert (entry.version, entry.minor_version) == (1, 3)
     again = await hass.config_entries.flow.async_init(SC_DOMAIN, context={"source": "user"})
     assert again["type"] == "abort" and again["reason"] == "single_instance_allowed"
     await hass.config_entries.async_unload(entry.entry_id)
@@ -272,10 +272,17 @@ async def test_french_names_and_messages(hass: HomeAssistant, fake_temp_sensor, 
     # Chaque message d'erreur se construit avec les valeurs fournies par le code.
     from homeassistant.helpers.translation import async_get_translations
 
-    placeholders = {"value": "1", "min": "0", "max": "2", "gap_1": "10", "offset_1": "1", "gap_2": "15", "offset_2": "0.5", "max_offset": "10"}
+    placeholders = {"value": "1", "min": "0", "max": "2", "gap_1": "10", "offset_1": "1", "gap_2": "15", "offset_2": "0.5", "max_offset": "10", "unit": "°C"}
     for language in ("fr", "en"):
         messages = await async_get_translations(hass, language, "exceptions", [SC_DOMAIN])
-        for key in ("value_out_of_range", "curve_not_finite", "curve_same_gap", "curve_offset_range", "curve_not_decreasing"):
+        for key in (
+            "value_out_of_range",
+            "curve_not_finite",
+            "curve_same_gap",
+            "curve_offset_range",
+            "curve_logistic_offset_range",
+            "curve_not_decreasing",
+        ):
             template = messages[f"component.{SC_DOMAIN}.exceptions.{key}.message"]
             assert "{" not in template.format(**placeholders)
     await cleanup(hass, vtherm, plugin)
@@ -873,7 +880,7 @@ async def test_upgrade_from_0_4_with_a_list(hass: HomeAssistant, fake_temp_senso
     """Entrée 0.4 qui listait un autre thermostat : celui-ci démarre éteint, une seule fois."""
     vtherm, _ = await make_vtherm(hass)
     plugin = await add_plugin(hass, data={**OLD_DEFAULTS_0_4, "entities": ["climate.another_one"]}, minor_version=1)
-    assert (plugin.version, plugin.minor_version) == (1, 2)
+    assert (plugin.version, plugin.minor_version) == (1, 3)
     assert plugin.data == {"outdoor_sensor": None, "forced_outdoor_temperature": None} and plugin.options == {}
     assert hass.states.get(entity_id_of(hass, "switch", vtherm, "curve_enabled")).state == "off"
     # Courbe 0.4 non modifiée : la nouvelle courbe par défaut, en réglages centraux.
@@ -1664,3 +1671,150 @@ async def test_units_follow_home_assistant(hass: HomeAssistant):
     assert read_temperature(hass, "sensor.humidite") is None
     assert read_temperature(hass, "sensor.absent") is None
     assert display_unit(hass, "°C") == "°F" and display_unit(hass, "/°C") == "/°F" and display_unit(hass, None) is None
+
+
+# ---------------------------------------------------------------------------
+# Home Assistant en °F : réglages enregistrés en °C, affichés et saisis en °F
+# ---------------------------------------------------------------------------
+
+
+def _use_fahrenheit(hass):
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM  # noqa: PLC0415
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+
+
+def _number_state(hass, key):
+    return hass.states.get(central_entity_id(hass, "number", key))
+
+
+async def test_fahrenheit_end_to_end(hass: HomeAssistant, hass_ws_client, fake_temp_sensor, fake_ext_temp_sensor):
+    """HA en °F : même courbe qu'en °C, réglages affichés et saisis en °F, enregistrés en °C."""
+    _use_fahrenheit(hass)
+    # Climatiseur et VTherm en °F (45 à 86 °F, soit environ 7 à 30 °C).
+    climate = await create_and_register_mock_climate(hass, "mock_climate", "MockClimateName", {}, step=0.5, min_temp=45, max_temp=86)
+    climate._attr_temperature_unit = "°F"  # le climatiseur simulé de VT est en °C
+    climate.async_write_ha_state()
+    data = {**NOT_REGULATED, CONF_TEMP_MIN: 45.0, CONF_TEMP_MAX: 86.0}
+    vt_entry = MockConfigEntry(domain=DOMAIN, title="TheOverClimateMockName", unique_id="uniqueId", data=data)
+    vtherm = await create_thermostat(hass, vt_entry, "climate.theoverclimatemockname")
+    await wait_for_local_condition(lambda: vtherm.is_ready is True)
+    # Pièce 63,5 °F (17,5 °C), dehors 46,4 °F (8 °C) : le cas de test_user_case_heating.
+    await send_temperature_change_event(vtherm, 63.5, dt_util.now())
+    await send_ext_temperature_change_event(vtherm, 46.4, dt_util.now())
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 63.5)
+
+    # Écart 17,1 °F = 9,5 °C → courbe 1,055 °C = 1,899 °F → 61,601 → 61,5 (16,445 °C en °C).
+    assert sent(vtherm) == 61.5
+    attrs = sensor_state(hass, vtherm).attributes
+    assert attrs["gap"] == pytest.approx(17.1)
+    assert attrs["curve_offset"] == pytest.approx(1.899, abs=1e-3)
+    assert attrs["unrounded_setpoint"] == pytest.approx(61.601, abs=1e-3)
+
+    # Les entités montrent les réglages (en °C : 10, 2, 0,1, 0,5/°C) en °F.
+    runtime = get_runtime(hass)
+    state = _number_state(hass, "curve_gap_1")
+    assert state.state == "18.0" and state.attributes["unit_of_measurement"] == "°F"
+    assert (state.attributes["min"], state.attributes["max"], state.attributes["step"]) == (-54.0, 90.0, 0.01)
+    assert _number_state(hass, "curve_max_offset").state == "3.6"
+    assert _number_state(hass, "curve_rounding_hysteresis").state == "0.18"
+    gain = _number_state(hass, "curve_indoor_gain")
+    assert gain.state == "0.2778" and gain.attributes["unit_of_measurement"] == "/°F"
+    assert _number_state(hass, "curve_indoor_factor_max").state == "1.5"  # sans unité : inchangé
+
+    # Saisie en °F, enregistrement en °C.
+    await set_number(hass, vtherm, "curve_offset_1", 2.7)
+    assert runtime.central.settings.offset_1 == 1.5
+    assert _number_state(hass, "curve_offset_1").state == "2.7"
+    await set_number(hass, vtherm, "curve_rounding_hysteresis", 0.18)
+    assert runtime.central.settings.hysteresis == 0.1
+    # Un refus : le message donne les valeurs en °F.
+    with pytest.raises(ServiceValidationError) as err:
+        await set_number(hass, vtherm, "curve_gap_1", 27)
+    assert err.value.translation_key == "curve_same_gap"
+    assert err.value.translation_placeholders["gap_1"] == "27" and err.value.translation_placeholders["unit"] == "°F"
+    assert runtime.central.settings.gap_1 == 10.0
+
+    # Tableau de bord : tout en °F.
+    client = await hass_ws_client(hass)
+    snapshot = (await ws(client, type="vtherm_setpoint_curve/get"))["result"]
+    assert snapshot["central"]["gap_1"] == 18.0 and snapshot["central"]["offset_1"] == 2.7
+    assert snapshot["central"]["indoor_gain"] == 0.2778 and snapshot["central"]["factor_min"] == 0.0
+    assert snapshot["limits"]["gap_1"] == {"min": -54.0, "max": 90.0, "step": 0.01, "unit": "°F"}
+    assert snapshot["limits"]["factor_min"]["step"] == 0.05
+    thermostat = snapshot["thermostats"][vt_entry.entry_id]
+    assert thermostat["effective"]["max_offset"] == 3.6
+    preview = (await ws(client, type="vtherm_setpoint_curve/preview", target="central", changes={"offset_1": 3.24}))["result"]
+    assert preview["error"] is None
+    assert preview["handles"] == [[18.0, 3.24], [27.0, 0.9]] and preview["max_offset"] == 3.6
+    assert preview["range"][0] <= -9 and preview["range"][1] >= 54  # −5 °C et 30 °C au moins
+    (marker,) = preview["markers"]
+    assert marker["gap"] == pytest.approx(17.1) and marker["sent"] is not None
+    assert runtime.central.settings.offset_1 == 1.5  # un aperçu n'enregistre rien
+    result = (await ws(client, type="vtherm_setpoint_curve/save", target="central", changes={"max_offset": 5.4}))["result"]
+    assert result["ok"] and result["snapshot"]["central"]["max_offset"] == 5.4
+    assert runtime.central.settings.max_offset == 3.0
+    result = (await ws(client, type="vtherm_setpoint_curve/save", target="central", changes={"max_offset": 1000}))["result"]
+    assert result["error"]["code"] == "value_out_of_range"
+    assert result["error"]["details"] == {"value": 1000.0, "min": 0.18, "max": 36.0}
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_unit_change_keeps_the_curve(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Passer HA de °C à °F ne change pas les réglages : seul l'affichage change."""
+    vtherm, _ = await make_vtherm(hass)
+    plugin = await add_plugin(hass)
+    await set_number(hass, vtherm, "curve_gap_1", 8)
+    await set_number(hass, vtherm, "curve_max_offset", 2.5)
+    assert _number_state(hass, "curve_gap_1").state == "8.0"
+
+    # Changement d'unité dans Paramètres → Système → Général : le plugin se recharge tout seul.
+    await hass.config.async_update(unit_system="us_customary")
+    await hass.async_block_till_done()
+    assert plugin.state is ConfigEntryState.LOADED
+    settings = get_runtime(hass).central.settings
+    assert (settings.gap_1, settings.max_offset) == (8.0, 2.5)
+    assert _number_state(hass, "curve_gap_1").state == "14.4"
+    assert _number_state(hass, "curve_max_offset").state == "4.5"
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_forced_outdoor_in_fahrenheit(hass: HomeAssistant):
+    """La valeur imposée est saisie en °F, enregistrée en °C ; ses limites suivent l'unité."""
+    _use_fahrenheit(hass)
+
+    def field(result, name):
+        return next((key, value) for key, value in result["data_schema"].schema.items() if str(key) == name)
+
+    result = await hass.config_entries.flow.async_init(SC_DOMAIN, context={"source": "user"})
+    _, number = field(result, "forced_outdoor_temperature")
+    assert (number.config["min"], number.config["max"], number.config["unit_of_measurement"]) == (-58, 140, "°F")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"forced_outdoor_temperature": 41})
+    assert result["type"] == "create_entry" and result["data"]["forced_outdoor_temperature"] == 5.0
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(SC_DOMAIN)[0]
+    runtime = get_runtime(hass)
+    assert runtime.outdoor_temperature(None) == (41.0, "forced")
+
+    # Le formulaire « Configurer » la montre en °F.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    key, _ = field(result, "forced_outdoor_temperature")
+    assert key.description["suggested_value"] == 41.0
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"forced_outdoor_temperature": 50})
+    await hass.async_block_till_done()
+    assert entry.options["forced_outdoor_temperature"] == 10.0
+    assert get_runtime(hass).outdoor_temperature(None) == (50.0, "forced")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("fahrenheit,stored,expected", [(False, 5.0, 5.0), (True, 41.0, 5.0), (True, None, None)])
+async def test_forced_outdoor_migrated_to_celsius(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor, fahrenheit, stored, expected):
+    """Avant la 0.6.3, la valeur imposée était dans l'unité de HA : elle passe en °C une fois."""
+    if fahrenheit:
+        _use_fahrenheit(hass)
+    plugin = await add_plugin(hass, data={"outdoor_sensor": None}, options={"forced_outdoor_temperature": stored}, minor_version=2)
+    assert plugin.minor_version == 3
+    assert plugin.data == {"outdoor_sensor": None, "forced_outdoor_temperature": expected} and plugin.options == {}
+    assert get_runtime(hass).forced_outdoor == expected
+    assert await hass.config_entries.async_unload(plugin.entry_id)

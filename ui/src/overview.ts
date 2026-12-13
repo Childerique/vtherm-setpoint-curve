@@ -26,7 +26,7 @@ import { alert, controlStyles, isDefined } from "./controls.js";
 import { pluginSignature } from "./entities.js";
 import { RELOAD_DELAY_MS } from "./editor.js";
 import { formatNumber, rejectionText, statusText } from "./settings.js";
-import { t } from "./translations.js";
+import { t, useTemperatureUnit } from "./translations.js";
 
 /** Ce que la page a lu : l'état, l'aperçu des réglages centraux et ceux des réglages propres. */
 export interface OverviewData {
@@ -210,6 +210,7 @@ export class SetpointCurveOverview extends LitElement {
   }
 
   protected override render(): TemplateResult {
+    useTemperatureUnit(this.hass);
     const hass = this.hass;
     if (hass === undefined) {
       return html``;

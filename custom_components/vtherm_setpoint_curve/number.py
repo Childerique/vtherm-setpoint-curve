@@ -21,6 +21,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import NUMBER_PARAMS, NumberParam
 from .entity import CurveEntity
 from .runtime import PluginRuntime, SettingsTarget, display_unit, get_runtime
+from .units import display_step, from_display, temperature_scale, to_display
 
 
 async def async_setup_entry(
@@ -71,17 +72,21 @@ class CurveNumber(CurveEntity, NumberEntity):
         super().__init__(runtime, target, device, param.key)
         self._param = param
         self._follows_central = not param.thermostat_only
-        self._attr_native_min_value = param.minimum
-        self._attr_native_max_value = param.maximum
-        self._attr_native_step = param.step
-        # Unité de Home Assistant (°C ou °F), celle des consignes de VT.
+        # Les réglages sont enregistrés en °C ; avec Home Assistant en °F, ils
+        # sont affichés et saisis en °F (voir units.py).
+        self._scale = temperature_scale(runtime.hass)
+        low = to_display(param.field, param.minimum, self._scale)
+        high = to_display(param.field, param.maximum, self._scale)
+        self._attr_native_min_value = min(low, high)
+        self._attr_native_max_value = max(low, high)
+        self._attr_native_step = display_step(param.field, param.step, self._scale)
         self._attr_native_unit_of_measurement = display_unit(runtime.hass, param.unit)
         self._attr_icon = param.icon
 
     @property
     def native_value(self) -> float:
-        """Valeur lue directement dans les réglages."""
-        return float(getattr(self._target.settings, self._param.field))
+        """Valeur lue dans les réglages, dans l'unité de Home Assistant."""
+        return to_display(self._param.field, float(getattr(self._target.settings, self._param.field)), self._scale)
 
     async def async_set_native_value(self, value: float) -> None:
         """Appelé par HA quand l'utilisateur modifie la valeur.
@@ -90,4 +95,4 @@ class CurveNumber(CurveEntity, NumberEntity):
         rendrait la courbe impossible, HA affiche un message et l'ancienne
         valeur est gardée.
         """
-        self._apply({self._param.field: float(value)})
+        self._apply({self._param.field: from_display(self._param.field, float(value), self._scale)})

@@ -113,6 +113,15 @@ from .curve import CURVE_FORMULA, CurveError
 from .entity import central_device_info
 from .formula import help_catalog
 from .storage import shared_record
+from .units import (
+    changes_from_display,
+    details_to_display,
+    display_step,
+    record_to_display,
+    temperature_from_celsius,
+    temperature_scale,
+    to_display,
+)
 
 if TYPE_CHECKING:
     from homeassistant.helpers.entity import Entity
@@ -183,11 +192,10 @@ _WARNED_UNITS: set[tuple[str, str]] = set()
 
 
 def display_unit(hass: HomeAssistant, unit: str | None) -> str | None:
-    """L'unité d'un réglage dans l'unité de Home Assistant.
+    """L'étiquette d'un réglage dans l'unité de Home Assistant (« °C » → « °F »).
 
-    Les écarts et décalages sont des différences de températures : avec Home
-    Assistant en °F, ils sont en °F (et le gain en /°F). Rien n'est converti :
-    seule l'étiquette suit l'unité des consignes de VT.
+    Les valeurs sont converties à part (voir units.py) : les réglages restent
+    enregistrés en °C.
     """
     if unit is None:
         return None
@@ -275,6 +283,11 @@ def known_vtherms(hass: HomeAssistant) -> dict[str, VThermInfo]:
             disabled=entry.disabled_by is not None,
         )
     return result
+
+
+def display_error(err: ChangeError, scale: float) -> dict[str, Any]:
+    """Un refus, pour le tableau de bord : ses valeurs dans l'unité de Home Assistant."""
+    return {**err.as_dict(), "details": details_to_display(err.field, err.details, scale)}
 
 
 def memory_conditions(inputs: Inputs) -> tuple[Any, ...]:
@@ -677,6 +690,7 @@ class PluginRuntime:
         conf = {**entry.data, **entry.options}
         sensor = conf.get(CONF_OUTDOOR_SENSOR)
         self.outdoor_sensor = sensor if isinstance(sensor, str) and sensor else None
+        # En °C (voir units.py), converti dans l'unité de HA à l'utilisation.
         self.forced_outdoor = as_number(conf.get(CONF_FORCED_OUTDOOR))
         for uid, thermostat_runtime in self.thermostats.items():
             self._forget_memory_if_changed(thermostat_runtime, before[uid], self.effective(thermostat_runtime))
@@ -696,7 +710,8 @@ class PluginRuntime:
         3. la température extérieure connue du VTherm (son propre capteur).
         """
         if self.forced_outdoor is not None:
-            return self.forced_outdoor, SOURCE_FORCED
+            # Enregistrée en °C ; VT travaille dans l'unité de Home Assistant.
+            return temperature_from_celsius(self.hass, self.forced_outdoor), SOURCE_FORCED
         if self.outdoor_sensor:
             value = read_temperature(self.hass, self.outdoor_sensor)
             if value is not None:
@@ -1197,6 +1212,7 @@ class PluginRuntime:
             path=path,
             min_temp=as_number(getattr(thermostat, "min_temp", None)),
             max_temp=as_number(getattr(thermostat, "max_temp", None)),
+            scale=temperature_scale(self.hass),
         )
         return inputs, details, step_source
 
@@ -1419,26 +1435,35 @@ class PluginRuntime:
     # --- données pour le tableau de bord (websocket_api.py) ------------------
 
     def snapshot(self) -> dict[str, Any]:
-        """Tout ce que les écrans du tableau de bord affichent, en une fois."""
+        """Tout ce que les écrans du tableau de bord affichent, en une fois.
+
+        Les réglages et leurs limites sont donnés dans l'unité de Home
+        Assistant (ils sont enregistrés en °C, voir units.py).
+        """
+        scale = temperature_scale(self.hass)
         thermostats: dict[str, Any] = {}
         for uid, tr in self.thermostats.items():
             diagnostic = tr.diagnostic
             thermostats[uid] = {
                 "name": tr.name,
-                "settings": asdict(tr.settings),
-                "effective": asdict(self.effective(tr)),
+                "settings": record_to_display(asdict(tr.settings), scale),
+                "effective": record_to_display(asdict(self.effective(tr)), scale),
                 "diagnostic": {"value": diagnostic.value, "attributes": diagnostic.attributes()},
             }
+        limits: dict[str, Any] = {}
+        for p in NUMBER_PARAMS:
+            low, high = to_display(p.field, p.minimum, scale), to_display(p.field, p.maximum, scale)
+            limits[p.field] = {"min": min(low, high), "max": max(low, high), "step": display_step(p.field, p.step, scale), "unit": display_unit(self.hass, p.unit)}
         return {
-            "central": shared_record(self.central.settings),
+            "central": record_to_display(shared_record(self.central.settings), scale),
             "thermostats": thermostats,
-            "limits": {
-                p.field: {"min": p.minimum, "max": p.maximum, "step": p.step, "unit": display_unit(self.hass, p.unit)}
-                for p in NUMBER_PARAMS
-            },
+            "limits": limits,
             "curve_types": list(SELECT_PARAMS[0].options),
             "formula_help": help_catalog(),
-            "outdoor": {"sensor": self.outdoor_sensor, "forced": self.forced_outdoor},
+            "outdoor": {
+                "sensor": self.outdoor_sensor,
+                "forced": temperature_from_celsius(self.hass, self.forced_outdoor) if self.forced_outdoor is not None else None,
+            },
         }
 
     def preview(self, uid: str, changes: Mapping[str, Any]) -> dict[str, Any]:
@@ -1455,21 +1480,28 @@ class PluginRuntime:
         - error : la modification serait refusée (et pourquoi) ;
         - warning : la formule ne se calcule pas pour certains écarts ;
         - formula : la formule qui serait enregistrée.
+
+        Les modifications reçues et tout ce qui est renvoyé sont dans l'unité
+        de Home Assistant ; la courbe, elle, est calculée en °C (voir units.py).
         """
+        scale = temperature_scale(self.hass)
         target = self.target(uid)
         if target is None:
             return {"error": ChangeError("not_found").as_dict()}
         try:
             settings = apply_changes(
-                target.settings, changes, central=target.is_central, central_settings=self.central.settings
+                target.settings,
+                changes_from_display(changes, scale),
+                central=target.is_central,
+                central_settings=self.central.settings,
             )
         except ChangeError as err:
-            return {"error": err.as_dict()}
+            return {"error": display_error(err, scale)}
         if not target.is_central and settings.use_central:
             settings = settings.with_central(self.central.settings)
         error = curve_change_error(settings)
         if error is not None:
-            return {"error": error.as_dict()}
+            return {"error": display_error(error, scale)}
         curve = settings.curve()
 
         # Les thermostats concernés : celui-ci, ou tous ceux qui suivent les
@@ -1479,7 +1511,10 @@ class PluginRuntime:
             if target.is_central
             else [target]
         )
-        gaps = [g for g in (self._current_gap(tr) for tr in concerned if isinstance(tr, ThermostatRuntime)) if g is not None]
+        # Les écarts du moment, ramenés en °C comme la courbe.
+        gaps = [
+            g / scale for g in (self._current_gap(tr) for tr in concerned if isinstance(tr, ThermostatRuntime)) if g is not None
+        ]
 
         uses_points = settings.curve_type != CURVE_FORMULA
         interesting = [*gaps, *((settings.gap_1, settings.gap_2) if uses_points else ())]
@@ -1489,13 +1524,13 @@ class PluginRuntime:
         points: list[list[float | None]] = []
         warning: dict[str, Any] | None = None
         for index in range(count + 1):
-            gap = low + (high - low) * index / count
+            gap = low + (high - low) * index / count  # en °C
             try:
-                points.append([round(gap, 3), round(curve(gap), 4)])
+                points.append([round(gap * scale, 3), round(curve(gap) * scale, 4)])
             except CurveError as err:
-                points.append([round(gap, 3), None])
+                points.append([round(gap * scale, 3), None])
                 if warning is None and err.formula_error is not None:
-                    warning = {**err.formula_error.as_dict(), "gap": round(gap, 2)}
+                    warning = {**err.formula_error.as_dict(), "gap": round(gap * scale, 2)}
 
         markers = []
         for tr in concerned:
@@ -1508,13 +1543,18 @@ class PluginRuntime:
 
         return {
             "points": points,
-            "range": [low, high],
-            "max_offset": settings.max_offset,
+            "range": [round(low * scale, 3), round(high * scale, 3)],
+            "max_offset": round(settings.max_offset * scale, 4),
             "curve_type": settings.curve_type,
             # La formule qui serait enregistrée : une formule incorrecte qui ne
             # sert pas est remplacée par la dernière valide (changes.py).
             "formula": settings.formula,
-            "handles": [[settings.gap_1, settings.offset_1], [settings.gap_2, settings.offset_2]] if uses_points else [],
+            "handles": [
+                [round(settings.gap_1 * scale, 4), round(settings.offset_1 * scale, 4)],
+                [round(settings.gap_2 * scale, 4), round(settings.offset_2 * scale, 4)],
+            ]
+            if uses_points
+            else [],
             "markers": markers,
             "error": None,
             "warning": warning,
@@ -1541,8 +1581,9 @@ class PluginRuntime:
             gap = self._current_gap(thermostat_runtime)
             if gap is None:
                 return None
+            scale = temperature_scale(self.hass)
             try:
-                offset: float | None = round(settings.curve()(gap), 4)
+                offset: float | None = round(settings.curve()(gap / scale) * scale, 4)
             except CurveError:
                 offset = None
             return {**base, "gap": round(gap, 2), "offset": offset}

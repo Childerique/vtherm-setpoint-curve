@@ -46,7 +46,7 @@ import {
   warningText,
 } from "./settings.js";
 import type { Values } from "./settings.js";
-import { keyOr, messageKey, t } from "./translations.js";
+import { keyOr, messageKey, t, useTemperatureUnit } from "./translations.js";
 import type { MessageKey } from "./translations.js";
 
 /** Délai entre la dernière modification et le recalcul du graphique. */
@@ -649,6 +649,7 @@ export abstract class CurveCardBase extends LitElement {
   // --- dessin --------------------------------------------------------------
 
   protected override render(): TemplateResult {
+    useTemperatureUnit(this.hass);
     const hass = this.hass;
     if (hass === undefined) {
       return html``;

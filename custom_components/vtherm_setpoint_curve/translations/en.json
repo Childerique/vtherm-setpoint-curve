@@ -237,13 +237,13 @@
       "message": "Setting refused: the curve needs numbers."
     },
     "curve_same_gap": {
-      "message": "Setting refused: both points have the same gap ({gap_1} °C); the two gaps must differ."
+      "message": "Setting refused: both points have the same gap ({gap_1} {unit}); the two gaps must differ."
     },
     "curve_offset_range": {
-      "message": "Setting refused: each offset must be between 0 and the maximum offset ({max_offset} °C). Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
+      "message": "Setting refused: each offset must be between 0 and the maximum offset ({max_offset} {unit}). Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
     },
     "curve_logistic_offset_range": {
-      "message": "Setting refused: for the S curve, each offset must be above 0 and below the maximum offset ({max_offset} °C), never equal to either: the curve gets closer and closer without ever reaching them. Use a value slightly inside (for example 0.95 instead of 1 with a maximum of 1), or raise the maximum offset. Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
+      "message": "Setting refused: for the S curve, each offset must be above 0 and below the maximum offset ({max_offset} {unit}), never equal to either: the curve gets closer and closer without ever reaching them. Use a value slightly inside (for example 0.95 instead of 1 with a maximum of 1), or raise the maximum offset. Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."
     },
     "curve_not_decreasing": {
       "message": "Setting refused: for the S curve, the point with the larger gap must have the smaller offset. Points: gap {gap_1} → {offset_1}, gap {gap_2} → {offset_2}."

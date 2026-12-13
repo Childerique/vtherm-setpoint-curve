@@ -9,7 +9,7 @@
  */
 
 import { defineTranslations } from "@vtherm/dashboard-sdk";
-import type { CompleteCatalog } from "@vtherm/dashboard-sdk";
+import type { CompleteCatalog, TranslationParams } from "@vtherm/dashboard-sdk";
 
 export const en = {
   // Entrées du menu et titres
@@ -116,7 +116,8 @@ export const en = {
 
   // Aide des formules
   "help.title": "Formula help",
-  "help.variable": "Variable: x = the gap in °C (setpoint − outdoor when heating, outdoor − setpoint when cooling).",
+  "help.variable":
+    "Variable: x = the gap in °C (setpoint − outdoor when heating, outdoor − setpoint when cooling). Formulas are always written in °C, even if Home Assistant uses °F.",
   "help.constants": "Constants: pi, e.",
   "help.operators":
     "Operations: + − * / and ^ (power), parentheses. Comparisons < <= > >= == != give 1 (true) or 0 (false). Decimals are written with a point: 0.5",
@@ -341,7 +342,8 @@ const fr = {
   "status.unknown": "État inconnu",
 
   "help.title": "Aide sur les formules",
-  "help.variable": "Variable : x = l'écart en °C (consigne − extérieur en chauffage, extérieur − consigne en clim).",
+  "help.variable":
+    "Variable : x = l'écart en °C (consigne − extérieur en chauffage, extérieur − consigne en clim). Les formules s'écrivent toujours en °C, même si Home Assistant est en °F.",
   "help.constants": "Constantes : pi, e.",
   "help.operators":
     "Opérations : + − * / et ^ (puissance), parenthèses. Les comparaisons < <= > >= == != valent 1 (vrai) ou 0 (faux). Les décimales s'écrivent avec un point : 0.5",
@@ -464,8 +466,35 @@ const fr = {
 
 export const translations = defineTranslations(en, { fr });
 
-/** Traduit une clé dans la langue choisie par le tableau de bord. */
-export const t = translations.t;
+/**
+ * L'unité des températures de Home Assistant (°C ou °F). Les textes sont
+ * écrits avec « °C » ; avec Home Assistant en °F, ils sont affichés en °F,
+ * comme les valeurs que donne le plugin (voir units.py côté Python).
+ * Exception : les formules sont toujours écrites en °C.
+ */
+let temperatureUnit = "°C";
+
+/** Les textes qui parlent des formules (aide et exemples) : toujours en °C. */
+const ALWAYS_CELSIUS: ReadonlySet<string> = new Set([
+  "help.variable",
+  "field.formula.helper",
+  "curve_type.formula.helper",
+  "example.clamp",
+  "example.sigmoid",
+  "example.steps",
+]);
+
+/** Retient l'unité de Home Assistant (appelé par chaque écran avant de se dessiner). */
+export function useTemperatureUnit(hass: { readonly config?: { readonly unit_system?: { readonly temperature?: string } } } | undefined): void {
+  const unit = hass?.config?.unit_system?.temperature;
+  temperatureUnit = unit === "°F" ? "°F" : "°C";
+}
+
+/** Traduit une clé dans la langue choisie par le tableau de bord (et l'unité de Home Assistant). */
+export function t(key: MessageKey, params?: TranslationParams): string {
+  const text = translations.t(key, params);
+  return temperatureUnit === "°C" || ALWAYS_CELSIUS.has(key) ? text : text.replaceAll("°C", temperatureUnit);
+}
 
 /** Les clés des textes. */
 export type MessageKey = keyof typeof en;

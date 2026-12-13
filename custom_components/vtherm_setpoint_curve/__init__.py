@@ -36,7 +36,8 @@ from typing import Any
 
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -44,7 +45,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.loader import async_get_integration
 
 from .const import (
-    CONFIG_ENTRY_MINOR_VERSION,
+    CONF_FORCED_OUTDOOR,
     DASHBOARD_DOMAIN,
     DASHBOARD_VERSION,
     DOMAIN,
@@ -59,12 +60,14 @@ from .manager import SetpointCurveFactory
 from .migration import async_migrate_legacy_entry
 from .runtime import (
     PluginRuntime,
+    as_number,
     async_ask_vtherm_to_recalculate,
     find_vtherm_entity,
     get_runtime,
     known_vtherms,
 )
 from .storage import SettingsStore
+from .units import temperature_to_celsius
 from .websocket_api import async_register_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -77,18 +80,30 @@ _STATIC_REGISTERED = f"{DOMAIN}_static_registered"
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Mise à jour d'une entrée de configuration des versions 0.2 à 0.4.
+    """Mise à jour d'une ancienne entrée de configuration.
 
-    HA l'appelle avant async_setup_entry quand la version de l'entrée (1.1) est
-    plus ancienne que celle du plugin (1.2). Voir migration.py.
+    HA l'appelle avant async_setup_entry quand la version de l'entrée est plus
+    ancienne que celle du plugin (voir CONFIG_ENTRY_MINOR_VERSION). Les étapes
+    s'enchaînent : une entrée 1.1 passe par 1.2 puis 1.3.
     """
-    if entry.version == 1 and entry.minor_version < CONFIG_ENTRY_MINOR_VERSION:
+    if entry.version != 1:
+        return True
+    if entry.minor_version < 2:
+        # Versions 0.2 à 0.4 : voir migration.py.
         conf = {**entry.data, **entry.options}
         new_data = await async_migrate_legacy_entry(hass, conf)
-        hass.config_entries.async_update_entry(
-            entry, data=new_data, options={}, minor_version=CONFIG_ENTRY_MINOR_VERSION
-        )
+        hass.config_entries.async_update_entry(entry, data=new_data, options={}, minor_version=2)
         _LOGGER.info("Configuration du plugin mise à jour pour la version 0.5")
+    if entry.minor_version < 3:
+        # Avant la 0.6.3, la température extérieure imposée était enregistrée
+        # dans l'unité de Home Assistant ; elle l'est maintenant en °C. Elle a
+        # forcément été saisie dans l'unité actuelle de HA : on la convertit
+        # depuis celle-ci (rien ne change en °C).
+        data = {**entry.data, **entry.options}
+        forced = as_number(data.get(CONF_FORCED_OUTDOOR))
+        if forced is not None:
+            data[CONF_FORCED_OUTDOOR] = temperature_to_celsius(hass, forced)
+        hass.config_entries.async_update_entry(entry, data=data, options={}, minor_version=3)
     return True
 
 
@@ -159,6 +174,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, runtime.async_handle_device_event))
     # Être prévenu quand l'utilisateur modifie la configuration du plugin.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    # L'unité des températures de HA (°C / °F) est lue au chargement par les
+    # entités (affichage des réglages, voir units.py) : si elle change, on
+    # recharge le plugin. Les réglages, enregistrés en °C, ne changent pas.
+    unit_at_setup = hass.config.units.temperature_unit
+
+    @callback
+    def _core_config_updated(_event: Event) -> None:
+        if hass.config.units.temperature_unit != unit_at_setup:
+            _LOGGER.info("Unité des températures de Home Assistant changée : rechargement du plugin")
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _core_config_updated))
 
     # 4. Prêt : on s'enregistre auprès de VT. VT attache alors un gestionnaire
     # (manager.py) à chaque VTherm over_climate, y compris à ceux qui tournent
@@ -318,7 +345,12 @@ _REQUIRED_API_METHODS = ("register_feature_manager", "unregister_feature_manager
 
 
 def _warn_if_api_too_old() -> None:
-    """Avertissement (jamais une erreur) si vtherm-api est plus ancienne que prévu."""
+    """Avertissement (jamais une erreur) si vtherm-api est plus ancienne que prévu.
+
+    Ce n'est qu'un avertissement : ce qui compte, c'est que les fonctions
+    nécessaires existent (_REQUIRED_API_METHODS), vérifié dans
+    async_setup_entry.
+    """
     try:
         installed = package_version("vtherm-api")
     except PackageNotFoundError:

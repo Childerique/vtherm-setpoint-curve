@@ -15,7 +15,7 @@ import {
   updateDraft,
   warningText,
 } from "../src/settings.js";
-import { translations } from "../src/translations.js";
+import { t, translations, useTemperatureUnit } from "../src/translations.js";
 import { CENTRAL_SETTINGS, THERMOSTAT_ID, makeHass, thermostatSettings } from "./helpers.js";
 
 describe("traductions", () => {
@@ -163,5 +163,26 @@ describe("refus de Home Assistant", () => {
     expect(rejectionCode({ code: "unknown_command", message: "" })).toBe("not_loaded");
     expect(rejectionCode(new Error("socket closed"))).toBe("connection");
     expect(rejectionCode(undefined)).toBe("connection");
+  });
+});
+
+describe("unité des températures", () => {
+  it("affiche °F quand Home Assistant est en °F, sauf pour les formules", () => {
+    try {
+      useTemperatureUnit({ config: { unit_system: { temperature: "°F" } } });
+      expect(t("now.sent", { value: "61.5" })).toContain("61.5 °F");
+      expect(t("chart.axis.gap")).not.toContain("°C");
+      // Les formules s'écrivent toujours en °C.
+      expect(t("help.variable")).toContain("°C");
+      expect(t("example.clamp")).toContain("°C");
+      useTemperatureUnit({ config: { unit_system: { temperature: "°C" } } });
+      expect(t("now.sent", { value: "16.5" })).toContain("16.5 °C");
+      // Sans information : °C.
+      useTemperatureUnit({ config: { unit_system: { temperature: "°F" } } });
+      useTemperatureUnit(undefined);
+      expect(t("now.sent", { value: "16.5" })).toContain("°C");
+    } finally {
+      useTemperatureUnit(undefined);
+    }
   });
 });

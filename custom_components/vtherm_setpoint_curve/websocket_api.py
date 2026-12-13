@@ -29,7 +29,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .changes import ChangeError
 from .const import DOMAIN, WS_GET, WS_PREVIEW, WS_SAVE
-from .runtime import get_runtime
+from .runtime import display_error, get_runtime
+from .units import changes_from_display, temperature_scale
 
 #: Code d'erreur quand le plugin n'est pas chargé (désactivé, en rechargement...).
 ERROR_NOT_LOADED = "not_loaded"
@@ -108,9 +109,12 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     if target is None:
         connection.send_result(msg["id"], {"ok": False, "error": ChangeError(ERROR_NOT_FOUND).as_dict()})
         return
+    # Le tableau de bord travaille dans l'unité de Home Assistant ; les
+    # réglages sont enregistrés en °C (voir units.py).
+    scale = temperature_scale(hass)
     try:
-        runtime.async_change_settings(target, msg["changes"])
+        runtime.async_change_settings(target, changes_from_display(msg["changes"], scale))
     except ChangeError as err:
-        connection.send_result(msg["id"], {"ok": False, "error": err.as_dict()})
+        connection.send_result(msg["id"], {"ok": False, "error": display_error(err, scale)})
         return
     connection.send_result(msg["id"], {"ok": True, "snapshot": runtime.snapshot()})
