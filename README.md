@@ -1,4 +1,4 @@
-# VTherm Setpoint Curve (version 0.6.4)
+# VTherm Setpoint Curve (version 0.7.0)
 
 Plugin pour **Versatile Thermostat** (VT 12 ou plus récent), pour les VTherm de type `over_climate`
 (climatiseurs, pompes à chaleur air-air). Il décale la consigne envoyée au climatiseur selon l'écart
