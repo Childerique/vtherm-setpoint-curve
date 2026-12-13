@@ -4,7 +4,7 @@ Une « entité » Home Assistant est un objet qui a un état visible dans HA : u
 valeur réglable (number), une liste de choix (select), un interrupteur
 (switch), un texte (text), une mesure (sensor)...
 
-Les entités du plugin appartiennent à un ensemble de réglages (runtime.py) :
+Les entités du plugin appartiennent à un ensemble de réglages (targets.py) :
 
 - les réglages d'un VTherm : identifiant unique "<identifiant du VTherm>_<clé>",
   rattachées à l'appareil existant du VTherm. Elles apparaissent donc sur la
@@ -42,7 +42,8 @@ from .const import CENTRAL_UID, DOMAIN
 from .units import details_to_display, temperature_scale
 
 if TYPE_CHECKING:
-    from .runtime import PluginRuntime, SettingsTarget
+    from .runtime import PluginRuntime
+    from .targets import SettingsTarget
 
 #: Nom de l'appareil des réglages centraux (créé par le plugin).
 CENTRAL_DEVICE_NAME = "Courbe de consigne – réglages centraux"

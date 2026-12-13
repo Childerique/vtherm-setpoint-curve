@@ -311,7 +311,11 @@ logger:
 | Fichier | Contenu |
 |---|---|
 | `__init__.py` | Chargement, déchargement et mise à jour du plugin ; déclaration au tableau de bord. |
-| `runtime.py` | La mémoire du plugin : lien entre les entités, VT, le calcul et le tableau de bord. |
+| `runtime.py` | La mémoire du plugin : lien entre les entités, VT et le calcul. |
+| `entity_sync.py` | La création et la suppression des entités et des appareils du plugin (partie de `runtime.py`). |
+| `dashboard_data.py` | Les données des écrans du tableau de bord : état complet et aperçu (partie de `runtime.py`). |
+| `targets.py` | Les réglages centraux et chaque thermostat (réglages, diagnostic, mémoire de l'hystérésis). |
+| `vtherm_access.py` | La lecture de Versatile Thermostat et de Home Assistant (températures, pas, bornes, liste des VTherm). |
 | `manager.py` | Ce que VT appelle avant d'envoyer une consigne. |
 | `algorithm.py`, `curve.py` | Le calcul lui-même, sans Home Assistant. |
 | `units.py` | Les conversions °C ↔ °F (réglages enregistrés en °C, affichés dans l'unité de HA). |

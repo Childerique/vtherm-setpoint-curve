@@ -20,7 +20,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import SELECT_PARAMS, SelectParam
 from .entity import CurveEntity
-from .runtime import PluginRuntime, SettingsTarget, get_runtime
+from .runtime import PluginRuntime, get_runtime
+from .targets import SettingsTarget
 
 
 async def async_setup_entry(

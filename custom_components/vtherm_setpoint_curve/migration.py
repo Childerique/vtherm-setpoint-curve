@@ -36,8 +36,8 @@ from homeassistant.core import HomeAssistant
 
 from .algorithm import Settings
 from .const import CONF_FORCED_OUTDOOR, CONF_OUTDOOR_SENSOR, LEGACY_CONF_ENTITIES
-from .runtime import VThermInfo, as_number, known_vtherms
 from .storage import SettingsStore, settings_from_record
+from .vtherm_access import VThermInfo, as_number, known_vtherms
 
 _LOGGER = logging.getLogger(__name__)
 

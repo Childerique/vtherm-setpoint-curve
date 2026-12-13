@@ -1656,7 +1656,7 @@ async def test_units_follow_home_assistant(hass: HomeAssistant):
     """Home Assistant en °F : température extérieure convertie en °F, réglages affichés en °F."""
     from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM  # noqa: PLC0415
 
-    from custom_components.vtherm_setpoint_curve.runtime import display_unit, read_temperature  # noqa: PLC0415
+    from custom_components.vtherm_setpoint_curve.vtherm_access import display_unit, read_temperature  # noqa: PLC0415
 
     hass.config.units = US_CUSTOMARY_SYSTEM
     hass.states.async_set("sensor.dehors_c", "5", {"unit_of_measurement": "°C"})

@@ -14,6 +14,9 @@ Ce fichier contient ce que Home Assistant appelle :
 
 Pour comprendre le reste :
 - runtime.py   : la mémoire du plugin et le lien entre les entités, VT et le calcul ;
+  ses parties : entity_sync.py (création des entités), dashboard_data.py
+  (données du tableau de bord), targets.py (réglages et mémoire de chaque
+  thermostat), vtherm_access.py (lecture de VT et de HA) ;
 - manager.py   : ce que VT appelle avant d'envoyer une consigne ;
 - algorithm.py et curve.py : le calcul lui-même (sans Home Assistant) ;
 - formula.py   : la lecture et le calcul des formules de l'utilisateur ;
@@ -58,16 +61,10 @@ from .const import (
 )
 from .manager import SetpointCurveFactory
 from .migration import async_migrate_legacy_entry
-from .runtime import (
-    PluginRuntime,
-    as_number,
-    async_ask_vtherm_to_recalculate,
-    find_vtherm_entity,
-    get_runtime,
-    known_vtherms,
-)
+from .runtime import PluginRuntime, get_runtime
 from .storage import SettingsStore
 from .units import temperature_to_celsius
+from .vtherm_access import as_number, async_ask_vtherm_to_recalculate, find_vtherm_entity, known_vtherms
 from .websocket_api import async_register_commands
 
 _LOGGER = logging.getLogger(__name__)

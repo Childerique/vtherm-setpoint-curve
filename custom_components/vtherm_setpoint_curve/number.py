@@ -20,8 +20,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import NUMBER_PARAMS, NumberParam
 from .entity import CurveEntity
-from .runtime import PluginRuntime, SettingsTarget, display_unit, get_runtime
+from .runtime import PluginRuntime, get_runtime
+from .targets import SettingsTarget
 from .units import display_step, from_display, temperature_scale, to_display
+from .vtherm_access import display_unit
 
 
 async def async_setup_entry(
