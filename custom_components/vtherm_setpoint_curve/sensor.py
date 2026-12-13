@@ -25,7 +25,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import SENSOR_KEY
 from .entity import CurveEntity
-from .runtime import PluginRuntime, SettingsTarget, ThermostatRuntime, get_runtime
+from .runtime import PluginRuntime, get_runtime
+from .targets import SettingsTarget, ThermostatRuntime
 
 
 async def async_setup_entry(

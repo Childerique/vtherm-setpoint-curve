@@ -36,7 +36,8 @@ from .const import (
     VT_CONF_THERMOSTAT_TYPE,
     VT_THERMOSTAT_OVER_CLIMATE,
 )
-from .runtime import ThermostatRuntime, get_runtime
+from .runtime import get_runtime
+from .targets import ThermostatRuntime
 
 _LOGGER = logging.getLogger(__name__)
 

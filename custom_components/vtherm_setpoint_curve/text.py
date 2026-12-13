@@ -22,7 +22,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .changes import formula_error
 from .const import TEXT_PARAMS, TextParam
 from .entity import CurveEntity, raise_change_error
-from .runtime import PluginRuntime, SettingsTarget, get_runtime
+from .runtime import PluginRuntime, get_runtime
+from .targets import SettingsTarget
 
 
 async def async_setup_entry(

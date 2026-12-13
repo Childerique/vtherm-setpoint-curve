@@ -29,7 +29,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .changes import ChangeError
 from .const import DOMAIN, WS_GET, WS_PREVIEW, WS_SAVE
-from .runtime import display_error, get_runtime
+from .dashboard_data import display_error
+from .runtime import get_runtime
 from .units import changes_from_display, temperature_scale
 
 #: Code d'erreur quand le plugin n'est pas chargé (désactivé, en rechargement...).
