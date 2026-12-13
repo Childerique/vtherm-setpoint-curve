@@ -1818,3 +1818,45 @@ async def test_forced_outdoor_migrated_to_celsius(hass: HomeAssistant, fake_temp
     assert plugin.data == {"outdoor_sensor": None, "forced_outdoor_temperature": expected} and plugin.options == {}
     assert get_runtime(hass).forced_outdoor == expected
     assert await hass.config_entries.async_unload(plugin.entry_id)
+
+
+async def test_vt_entry_disabled_while_plugin_runs(hass: HomeAssistant, hass_ws_client, fake_temp_sensor, fake_ext_temp_sensor):
+    """VTherm désactivé sans recharger le plugin : il quitte le tableau de bord, puis revient avec ses réglages."""
+    vtherm, vt_entry = await make_vtherm(hass)
+    plugin = await add_plugin(hass)
+    await use_own_settings(hass, vtherm)
+    await set_number(hass, vtherm, "curve_offset_1", 1.5)
+    await apply_pending(hass)
+    vtherm.remove_thermostat()
+    assert await hass.config_entries.async_set_disabled_by(vt_entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    runtime = get_runtime(hass)
+    assert vt_entry.entry_id not in runtime.thermostats
+    client = await hass_ws_client(hass)
+    snapshot = (await ws(client, type="vtherm_setpoint_curve/get"))["result"]
+    assert snapshot["thermostats"] == {}
+
+    assert await hass.config_entries.async_set_disabled_by(vt_entry.entry_id, None)
+    await hass.async_block_till_done()
+    reloaded = search_entity(hass, "climate.theoverclimatemockname", "climate")
+    await wait_for_local_condition(lambda: reloaded.is_ready is True)
+    await hass.async_block_till_done()
+    assert runtime.thermostats[reloaded.unique_id].settings.offset_1 == 1.5
+    assert hass.states.get(entity_id_of(hass, "number", reloaded, "curve_offset_1")).state == "1.5"
+    await cleanup(hass, reloaded, plugin)
+
+
+async def test_failed_unload_rearms_the_attach_check(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Déchargement des entités refusé : le plugin reste en place, vérification de sécurité comprise."""
+    vtherm, _ = await make_vtherm(hass)
+    plugin = await add_plugin(hass)
+    runtime = get_runtime(hass)
+    assert runtime._cancel_attach_check is not None
+    with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
+        assert await hass.config_entries.async_unload(plugin.entry_id) is False
+    assert runtime.ready is True and runtime.closing is False
+    assert runtime._cancel_attach_check is not None
+    # HA marque l'entrée « échec du déchargement » : on arrête le plugin à la main.
+    runtime.async_shutdown()
+    vtherm.remove_thermostat()
+    await hass.async_block_till_done()

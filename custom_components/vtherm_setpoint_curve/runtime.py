@@ -867,7 +867,11 @@ class PluginRuntime:
         for uid in self.store.uids():
             if uid not in existing_vtherms:
                 self.store.remove(uid)
-        for uid in [uid for uid in self.thermostats if uid not in known]:
+        # La mémoire de calcul des VTherm qui ne sont plus gérés, ou dont
+        # l'entrée de VT est désactivée : ils n'apparaissent plus sur le tableau
+        # de bord. Leurs réglages restent enregistrés ; réactivé, le VTherm
+        # repart de ces réglages (voir _sync_once).
+        for uid in [uid for uid in self.thermostats if uid not in known or known[uid].disabled]:
             del self.thermostats[uid]
             self._pending.discard(uid)
 

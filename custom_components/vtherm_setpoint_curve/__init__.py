@@ -283,6 +283,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # async_shutdown a annulé les envois en attente : on les redemande
             # (rien n'est envoyé si la consigne ne change pas).
             runtime.async_request_update()
+            # Elle a aussi annulé la vérification de sécurité : on la reprogramme.
+            runtime.async_schedule_attach_check(hass)
         return False
 
     try:
