@@ -10,8 +10,11 @@ Les entités du plugin appartiennent à un ensemble de réglages (runtime.py) :
   rattachées à l'appareil existant du VTherm. Elles apparaissent donc sur la
   page de cet appareil (Paramètres → Appareils et services → Versatile
   Thermostat → le thermostat), comme le fait le plugin auto-start/stop ;
-- les réglages centraux : identifiant unique "central_<clé>", rattachées à un
-  appareil créé par le plugin, « Courbe de consigne – réglages centraux ».
+- les réglages centraux : identifiant unique "central_<clé>", rattachées à
+  l'appareil de la configuration centrale de Versatile Thermostat (avec le
+  reste de la configuration centrale) ; sans configuration centrale VT, à un
+  appareil créé par le plugin, « Courbe de consigne – réglages centraux »
+  (voir PluginRuntime._sync_central_entities).
 
 L'identifiant unique est enregistré par HA dans son registre des entités : c'est
 ce qui permet à HA de retrouver l'entité (son nom personnalisé, son historique...)
@@ -31,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.entity import Entity
 
 from .changes import ChangeError
@@ -44,22 +47,23 @@ if TYPE_CHECKING:
 CENTRAL_DEVICE_NAME = "Courbe de consigne – réglages centraux"
 
 
-def central_device_info() -> DeviceInfo:
-    """La description de l'appareil des réglages centraux.
+def central_device_info() -> dict[str, Any]:
+    """La description de l'appareil des réglages centraux du plugin.
 
-    Avec un device_info complet (et non un simple lien vers un appareil
-    existant), HA crée l'appareil s'il n'existe pas, et le rattache à l'entrée
-    de configuration du plugin : il disparaît avec le plugin.
+    Il ne sert que s'il n'y a pas de configuration centrale dans VT. Il est
+    créé au nom de l'entrée de configuration du plugin (voir
+    PluginRuntime._central_device) : il disparaît avec le plugin. Ce sont les
+    arguments de DeviceRegistry.async_get_or_create.
     """
-    return DeviceInfo(
-        identifiers={(DOMAIN, CENTRAL_UID)},
+    return {
+        "identifiers": {(DOMAIN, CENTRAL_UID)},
         # Nom traduit (translations/*.json, rubrique « device ») ; à défaut, le nom français.
-        translation_key=CENTRAL_UID,
-        name=CENTRAL_DEVICE_NAME,
-        manufacturer="VTherm Setpoint Curve",
-        model="Réglages centraux",
-        entry_type=DeviceEntryType.SERVICE,
-    )
+        "translation_key": CENTRAL_UID,
+        "name": CENTRAL_DEVICE_NAME,
+        "manufacturer": "VTherm Setpoint Curve",
+        "model": "Réglages centraux",
+        "entry_type": DeviceEntryType.SERVICE,
+    }
 
 
 class CurveEntity(Entity):
@@ -80,7 +84,7 @@ class CurveEntity(Entity):
         self,
         runtime: PluginRuntime,
         target: SettingsTarget,
-        device: dr.DeviceEntry | None,
+        device: dr.DeviceEntry,
         key: str,
     ) -> None:
         self._runtime = runtime
@@ -88,14 +92,12 @@ class CurveEntity(Entity):
         self._key = key
         self._attr_unique_id = f"{target.uid}_{key}"
         self._attr_translation_key = key
-        if device is not None:
-            # Rattachement à l'appareil existant du VTherm. On donne directement
-            # l'appareil (device_entry) au lieu de le décrire (device_info) : HA
-            # relie alors l'entité à cet appareil sans en créer un nouveau, et
-            # sans inscrire le plugin comme « propriétaire » de l'appareil.
-            self.device_entry = device
-        else:
-            self._attr_device_info = central_device_info()
+        # Rattachement à un appareil existant (celui du VTherm, ou celui des
+        # réglages centraux). On donne directement l'appareil (device_entry) au
+        # lieu de le décrire (device_info) : HA relie alors l'entité à cet
+        # appareil sans en créer un nouveau, et sans inscrire le plugin comme
+        # « propriétaire » d'un appareil de VT.
+        self.device_entry = device
 
     @property
     def available(self) -> bool:

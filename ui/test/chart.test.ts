@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { SetpointCurveChart } from "../src/chart.js";
+import { SetpointCurveChart, describeMarker, drawing } from "../src/chart.js";
 import type { HandleChange } from "../src/chart.js";
 import { settle } from "./helpers.js";
 
@@ -62,5 +62,60 @@ describe("graphique", () => {
       { index: 1, gap: 15, offset: 1 },
       { index: 1, gap: 15, offset: 0 },
     ]);
+  });
+});
+
+describe("graphique : descriptions, pointillés et légende", () => {
+  const format = (value: number) => String(Math.round(value * 100) / 100);
+
+  it("décrit chaque thermostat avec la valeur arrondie envoyée", () => {
+    const base = { uid: "a", name: "Salon", gap: 9.5, offset: 1.05 };
+    expect(describeMarker(base, format)).toBe("Salon: gap 9.5 °C → shift 1.05 °C");
+    expect(describeMarker({ ...base, factor: 1, final_offset: 1.05, unrounded: 16.45, sent: 16.5, enabled: true }, format)).toBe(
+      "Salon: gap 9.5 °C → shift 1.05 °C → 16.45 °C → rounded and sent: 16.5 °C",
+    );
+    expect(
+      describeMarker({ ...base, factor: 0.3, final_offset: 0.315, unrounded: 17.185, sent: 17, held: true, enabled: true }, format),
+    ).toBe("Salon: gap 9.5 °C → shift 1.05 × 0.3 = 0.32 °C → 17.18 °C → rounded and sent: 17 °C (kept by the rounding hysteresis)");
+    expect(describeMarker({ ...base, enabled: false, sent: null }, format)).toBe("Salon: gap 9.5 °C → shift 1.05 °C (curve off for this thermostat)");
+  });
+
+  it("ajoute une courbe en pointillé quand le facteur intérieur change le décalage", () => {
+    const model = {
+      points: [[0, 2], [10, 1]] as [number, number][],
+      range: [0, 10] as [number, number],
+      maxOffset: 10,
+      handles: [],
+      markers: [
+        { uid: "a", name: "A", gap: 5, offset: 1.5, factor: 0.5, final_offset: 0.75, enabled: true },
+        { uid: "b", name: "B", gap: 5, offset: 1.5, factor: 1, final_offset: 1.5, enabled: true },
+      ],
+    };
+    const { curves, markers } = drawing(model);
+    expect(curves.map((curve) => [curve.key, curve.dashed])).toEqual([
+      ["curve", false],
+      ["t:a", true],
+    ]);
+    expect(curves[1]?.points).toEqual([[0, 1], [10, 0.5]]);
+    expect(markers.map((marker) => marker.y)).toEqual([0.75, 1.5]);
+    expect(markers[0]?.color).not.toBe(markers[1]?.color);
+  });
+
+  it("la légende masque un élément et le retient", async () => {
+    window.localStorage.clear();
+    const chart = makeChart(false);
+    chart.storageKey = "test";
+    await settle(chart);
+    const chips = [...(chart.shadowRoot?.querySelectorAll(".chip") ?? [])] as HTMLButtonElement[];
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(["Curve", "Points", "Maximum shift", "Salon"]);
+    chips[0]?.click();
+    await settle(chart);
+    expect(chart.shadowRoot?.querySelectorAll("path.curve")).toHaveLength(0);
+    expect(JSON.parse(window.localStorage.getItem("vtherm-setpoint-curve:test") ?? "[]")).toEqual(["curve"]);
+    // Un autre graphique avec la même clé reprend le choix.
+    const other = makeChart(false);
+    other.storageKey = "test";
+    await settle(other);
+    expect(other.shadowRoot?.querySelectorAll("path.curve")).toHaveLength(0);
   });
 });

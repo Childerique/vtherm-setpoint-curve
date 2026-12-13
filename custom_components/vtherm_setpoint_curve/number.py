@@ -44,7 +44,7 @@ async def async_setup_entry(
 def _build_entities(
     runtime: PluginRuntime,
     target: SettingsTarget,
-    device: dr.DeviceEntry | None,
+    device: dr.DeviceEntry,
 ) -> list[CurveNumber]:
     """Les entités « number » d'un ensemble de réglages."""
     return [
@@ -65,7 +65,7 @@ class CurveNumber(CurveEntity, NumberEntity):
         self,
         runtime: PluginRuntime,
         target: SettingsTarget,
-        device: dr.DeviceEntry | None,
+        device: dr.DeviceEntry,
         param: NumberParam,
     ) -> None:
         super().__init__(runtime, target, device, param.key)

@@ -1,4 +1,4 @@
-# VTherm Setpoint Curve (version 0.6.1)
+# VTherm Setpoint Curve (version 0.6.2)
 
 Plugin pour **Versatile Thermostat** (VT 12 ou plus récent), pour les VTherm de type `over_climate`
 (climatiseurs, pompes à chaleur air-air). Il décale la consigne envoyée au climatiseur selon l'écart
@@ -27,6 +27,10 @@ Les écrans du tableau de bord VTherm sont déjà construits (`www/vtherm-setpoi
 compiler. Ils apparaissent si le tableau de bord VTherm (`vtherm_dashboard`, version 0.4.0 ou plus
 récente) est installé. Sans lui, tout se règle avec les entités.
 
+**Mise à jour depuis la 0.6.1** : rien à faire. Si tu as une configuration centrale dans Versatile
+Thermostat, les réglages centraux du plugin passent sur son appareil (mêmes entités, même historique)
+et l'appareil « Courbe de consigne – réglages centraux » disparaît.
+
 **Mise à jour depuis la 0.6.0** : rien à faire. La variable des formules s'appelle maintenant
 seulement `x` : une formule enregistrée avec `ecart` ou `écart` est réécrite automatiquement
 (`2 - 0.1 * ecart` devient `2 - 0.1 * x`).
@@ -49,9 +53,14 @@ l'ancienne liste de thermostats (ou si cette liste était vide) ; la correction 
 Il y a un jeu de **réglages centraux**, et chaque thermostat peut soit les suivre, soit avoir ses
 propres réglages :
 
-- **Réglages centraux** : un appareil « Courbe de consigne – réglages centraux » (Paramètres →
-  Appareils et services → VTherm Setpoint Curve), ou la rubrique « Courbe de consigne » de la
-  configuration générale du tableau de bord VTherm.
+- **Réglages centraux** : rubrique **Configuration** de l'appareil de la **configuration centrale**
+  de Versatile Thermostat (Paramètres → Appareils et services → Versatile Thermostat → ta
+  configuration centrale), avec le reste de la configuration centrale. Sans configuration centrale
+  dans VT, ils sont sur un appareil « Courbe de consigne – réglages centraux » (Paramètres →
+  Appareils et services → VTherm Setpoint Curve). Si tu crées ou supprimes la configuration
+  centrale de VT, ils changent d'appareil tout seuls, sans perdre de réglage ni d'historique. Ils
+  sont aussi dans la rubrique « Courbe de consigne » de la configuration générale du tableau de bord
+  VTherm.
 - **Chaque VTherm over_climate** : rubrique **Configuration** de sa page d'appareil (Paramètres →
   Appareils et services → Versatile Thermostat → le thermostat), ou la rubrique « Courbe de consigne »
   de son menu dans le tableau de bord VTherm.
@@ -147,17 +156,32 @@ plugin lui-même : elle ne peut rien faire d'autre qu'un calcul.
 ## Le tableau de bord VTherm
 
 Si le tableau de bord VTherm est installé, le plugin y ajoute :
-- **Configuration générale → Courbe de consigne** : les réglages centraux, avec le graphique.
-- **Menu de chaque VTherm over_climate → Courbe de consigne** : ce qu'il se passe en ce moment
-  (consigne, extérieur, écart, décalage, valeur envoyée), les deux interrupteurs du thermostat, puis
-  le résumé des réglages centraux ou ses propres réglages. Le menu indique « Central », « Désactivé »
-  ou une coche.
+- **Configuration générale → Courbe de consigne** : les réglages centraux, avec le graphique, et un
+  tableau du calcul de chaque thermostat qui les suit (écart, décalage de la courbe, facteur
+  intérieur, décalage final, valeur avant arrondi, valeur arrondie envoyée).
+- **Menu de chaque VTherm over_climate → Courbe de consigne** : le calcul complet du moment
+  (consigne, extérieur, écart, décalage de la courbe × facteur intérieur, valeur avant arrondi,
+  valeur arrondie envoyée), les deux interrupteurs du thermostat, puis le résumé des réglages
+  centraux ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
+- **Onglet Tableau de bord → Courbes de consigne** : une vue d'ensemble, en lecture seule, avec les
+  courbes de tous les thermostats sur un même graphique (réglages centraux et réglages propres) et le
+  calcul de chacun dans un tableau.
 - **Vue d'ensemble de chaque VTherm over_climate** : un widget avec la valeur envoyée et la courbe en
   petit.
 
 Le graphique montre le décalage selon l'écart, les deux points (que l'on peut **déplacer à la souris,
-au doigt ou avec les flèches du clavier**), la position actuelle de chaque thermostat concerné et le
-décalage maximal. Chaque modification est vérifiée et dessinée tout de suite, sans rien enregistrer ;
+au doigt ou avec les flèches du clavier**), la position actuelle de chaque thermostat concerné (une
+couleur chacun) et le décalage maximal. Sous le graphique, chaque thermostat est décrit avec son
+calcul jusqu'à la **valeur arrondie envoyée** au climatiseur. Quand la correction intérieure change le
+décalage d'un thermostat, sa courbe réelle est dessinée **en pointillé** (la courbe multipliée par
+son facteur, avec la température actuelle de sa pièce). La **légende est cliquable** : elle affiche
+ou masque chaque élément, et le navigateur retient ce choix.
+
+Quand la correction intérieure est allumée, l'écran l'explique avec les chiffres de chaque
+thermostat (écart intérieur, facteur, décalage final) et un graphique du facteur selon l'écart
+intérieur.
+
+Chaque modification est vérifiée et dessinée tout de suite, sans rien enregistrer ;
 le bouton **Enregistrer** enregistre tout d'un coup, **Annuler les modifications** revient en arrière.
 Seuls les administrateurs de Home Assistant peuvent modifier.
 

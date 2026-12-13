@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Courbe de consigne",
-        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités de l'appareil « Courbe de consigne – réglages centraux » et des VTherm over_climate.",
+        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités du plugin : réglages centraux sur l'appareil de la configuration centrale de Versatile Thermostat (sans configuration centrale : appareil « Courbe de consigne – réglages centraux »), et réglages de chaque thermostat sur l'appareil du VTherm over_climate.",
         "data": {
           "outdoor_sensor": "Température extérieure (entité)",
           "forced_outdoor_temperature": "Température extérieure imposée (test)"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Courbe de consigne",
-        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités de l'appareil « Courbe de consigne – réglages centraux » et des VTherm over_climate.",
+        "description": "Réglages communs à tous les thermostats. La courbe se règle dans le tableau de bord VTherm (Configuration → Courbe de consigne), ou avec les entités du plugin : réglages centraux sur l'appareil de la configuration centrale de Versatile Thermostat (sans configuration centrale : appareil « Courbe de consigne – réglages centraux »), et réglages de chaque thermostat sur l'appareil du VTherm over_climate.",
         "data": {
           "outdoor_sensor": "Température extérieure (entité)",
           "forced_outdoor_temperature": "Température extérieure imposée (test)"

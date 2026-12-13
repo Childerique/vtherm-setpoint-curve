@@ -110,12 +110,35 @@ export interface FormulaWarning {
   readonly gap: number;
 }
 
-/** La situation actuelle d'un thermostat sur la courbe. */
+/**
+ * La situation actuelle d'un thermostat avec les réglages de l'aperçu. Le
+ * plugin refait tout le calcul avec la dernière demande de VT ; sans demande
+ * pour l'instant, seuls l'écart et le décalage de la courbe sont connus.
+ */
 export interface Marker {
   readonly uid: string;
   readonly name: string;
   readonly gap: number;
+  /** Décalage donné par la courbe (null : la formule ne se calcule pas). */
   readonly offset: number | null;
+  /** La courbe est-elle allumée pour ce thermostat ? */
+  readonly enabled?: boolean;
+  readonly mode?: "heat" | "cool";
+  readonly setpoint?: number;
+  readonly outdoor?: number;
+  /** Température de la pièce (null si inconnue). */
+  readonly indoor?: number | null;
+  readonly requested?: number;
+  /** Facteur de la correction intérieure (1 si elle est éteinte). */
+  readonly factor?: number;
+  /** Décalage après correction intérieure. */
+  readonly final_offset?: number;
+  /** Valeur avant arrondi. */
+  readonly unrounded?: number;
+  /** Valeur arrondie que recevrait le climatiseur (null : courbe éteinte, VT envoie sa consigne). */
+  readonly sent?: number | null;
+  /** Valeur gardée par l'hystérésis d'arrondi. */
+  readonly held?: boolean;
 }
 
 /** Réponse de « preview » quand les réglages sont acceptables. */

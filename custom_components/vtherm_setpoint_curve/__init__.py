@@ -38,6 +38,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.loader import async_get_integration
@@ -145,6 +146,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(
         hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, runtime.async_handle_registry_event)
     )
+    # Suivre la création et la suppression de la configuration centrale de VT
+    # (son appareil), où sont rattachés les réglages centraux du plugin.
+    entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, runtime.async_handle_device_event))
     # Être prévenu quand l'utilisateur modifie la configuration du plugin.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Setpoint curve",
-        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the entities of the device 'Courbe de consigne – réglages centraux' and of the over_climate VTherms.",
+        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the plugin entities: central settings on the device of the Versatile Thermostat central configuration (without a central configuration: device 'Setpoint curve – central settings'), and each thermostat's settings on the device of the over_climate VTherm.",
         "data": {
           "outdoor_sensor": "Outdoor temperature (entity)",
           "forced_outdoor_temperature": "Forced outdoor temperature (test)"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Setpoint curve",
-        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the entities of the device 'Courbe de consigne – réglages centraux' and of the over_climate VTherms.",
+        "description": "Settings shared by all thermostats. The curve is set in the VTherm dashboard (Configuration → Setpoint curve), or with the plugin entities: central settings on the device of the Versatile Thermostat central configuration (without a central configuration: device 'Setpoint curve – central settings'), and each thermostat's settings on the device of the over_climate VTherm.",
         "data": {
           "outdoor_sensor": "Outdoor temperature (entity)",
           "forced_outdoor_temperature": "Forced outdoor temperature (test)"

@@ -32,8 +32,8 @@ import {
   rejectionCode,
   saveChanges,
 } from "./api.js";
-import type { Changes, CurveSettings, Limit, Preview, Problem, Snapshot } from "./api.js";
-import type { ChartModel, HandleChange, HandleLimits } from "./chart.js";
+import type { Changes, CurveSettings, Limit, Marker, Preview, Problem, Snapshot } from "./api.js";
+import type { ChartMarker, ChartModel, HandleChange, HandleLimits } from "./chart.js";
 import { alert, button, controlStyles, isDefined, numberField, selectField, switchField, textField } from "./controls.js";
 import { pluginSignature } from "./entities.js";
 import {
@@ -73,6 +73,41 @@ const NUMBER_LABELS: Readonly<Record<string, MessageKey>> = {
   factor_min: "field.factor_min.label",
   factor_max: "field.factor_max.label",
 };
+
+/** L'écart intérieur d'un thermostat : consigne − pièce en chauffage, pièce − consigne en clim. */
+export function indoorGap(marker: Marker): number | undefined {
+  if (typeof marker.setpoint !== "number" || typeof marker.indoor !== "number") {
+    return undefined;
+  }
+  return marker.mode === "cool" ? marker.indoor - marker.setpoint : marker.setpoint - marker.indoor;
+}
+
+/** Le graphique du facteur intérieur : 1 − gain × écart, gardé entre le minimum et le maximum. */
+export function factorModel(gain: number, low: number, high: number, markers: readonly Marker[]): ChartModel {
+  const placed = markers.flatMap((marker) => {
+    const e = indoorGap(marker);
+    return e === undefined || marker.factor === undefined
+      ? []
+      : [{ uid: marker.uid, name: marker.name, gap: Math.round(e * 100) / 100, offset: marker.factor }];
+  });
+  const gaps = placed.map((marker) => marker.gap);
+  const from = Math.floor(Math.min(-3, ...gaps) - 1);
+  const to = Math.ceil(Math.max(3, ...gaps) + 1);
+  const points: [number, number][] = [];
+  for (let index = 0; index <= 120; index += 1) {
+    const e = from + ((to - from) * index) / 120;
+    points.push([e, Math.min(high, Math.max(low, 1 - gain * e))]);
+  }
+  return {
+    points,
+    range: [from, to],
+    maxOffset: high,
+    handles: [],
+    markers: placed,
+    baseLabel: t("indoor.chart_y"),
+    maxLabel: t("field.factor_max.label"),
+  };
+}
 
 /** Le nom d'un réglage, pour un message qui s'affiche loin de son champ. */
 export function fieldLabel(field: string): string | undefined {
@@ -231,6 +266,33 @@ export abstract class CurveCardBase extends LitElement {
       }
       .stored-formula code {
         font-family: var(--code-font-family, monospace);
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.875rem;
+      }
+      th,
+      td {
+        padding: 6px 8px;
+        text-align: right;
+        border-bottom: 1px solid var(--divider-color);
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        color: var(--secondary-text-color);
+        font-weight: 500;
+      }
+      .helper {
+        color: var(--secondary-text-color);
+        font-size: 0.875rem;
       }
       .read-only {
         color: var(--secondary-text-color);
@@ -536,6 +598,11 @@ export abstract class CurveCardBase extends LitElement {
     }
   }
 
+  /** La situation de chaque thermostat concerné, d'après le dernier aperçu. */
+  protected get previewMarkers(): readonly Marker[] {
+    return this._preview?.markers ?? [];
+  }
+
   /** Le brouillon (lecture seule pour les écrans). */
   protected get changes(): Changes {
     return this._changes;
@@ -741,6 +808,7 @@ export abstract class CurveCardBase extends LitElement {
         .limits=${limits}
         .stale=${this._previewProblem !== undefined}
         .language=${this.language}
+        .storageKey=${this.target === CENTRAL ? "central" : "thermostat"}
         @handle-change=${(event: CustomEvent<HandleChange>) => this._onHandle(event.detail)}
       ></vtherm-setpoint-curve-chart>
       <p class="gap-help">${t("chart.gap_help")}</p>
@@ -833,7 +901,8 @@ export abstract class CurveCardBase extends LitElement {
       ${values["indoor_enabled"] === true
         ? html`${(["indoor_gain", "factor_min", "factor_max"] as const).map((field) =>
             this.renderNumber(hass, snapshot, values, field, t(NUMBER_LABELS[field] ?? "field.indoor_gain.label"), editable),
-          )}`
+          )}
+          ${this.renderIndoorExplanation(values)}`
         : nothing}
     `;
   }
@@ -914,6 +983,96 @@ export abstract class CurveCardBase extends LitElement {
     return html`<details class="help"><summary>${t("help.title")}</summary>${content}</details>`;
   }
 
+  // --- le calcul de chaque thermostat ------------------------------------------
+
+  /** Un tableau : le calcul de chaque thermostat avec les réglages affichés (aperçu du plugin). */
+  protected renderMarkersTable(title: string, markers: readonly Marker[]): TemplateResult | typeof nothing {
+    if (markers.length === 0) {
+      return nothing;
+    }
+    const cell = (value: unknown): string => (typeof value === "number" ? this.format(value) : t("table.none"));
+    return html`
+      <h3>${title}</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>${t("table.thermostat")}</th>
+              <th>${t("table.gap")}</th>
+              <th>${t("table.curve")}</th>
+              <th>${t("table.factor")}</th>
+              <th>${t("table.final")}</th>
+              <th>${t("table.unrounded")}</th>
+              <th>${t("table.sent")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${markers.map(
+              (marker) => html`<tr>
+                <td>${marker.name}</td>
+                <td>${cell(marker.gap)}</td>
+                <td>${cell(marker.offset)}</td>
+                <td>${cell(marker.factor)}</td>
+                <td>${cell(marker.final_offset)}</td>
+                <td>${cell(marker.unrounded)}</td>
+                <td>${marker.enabled === false ? t("table.off") : cell(marker.sent)}</td>
+              </tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // --- la correction intérieure, expliquée -----------------------------------
+
+  /**
+   * Ce que fait la correction intérieure, avec les chiffres de chaque
+   * thermostat (calculés par le plugin avec ces réglages), et le graphique du
+   * facteur selon l'écart intérieur.
+   */
+  protected renderIndoorExplanation(values: Values): TemplateResult {
+    const gain = Number(values["indoor_gain"]);
+    const low = Number(values["factor_min"]);
+    const high = Number(values["factor_max"]);
+    const markers = this._preview?.markers ?? [];
+    const lines = markers.map((marker) => {
+      const e = indoorGap(marker);
+      if (e === undefined || marker.factor === undefined) {
+        return t("indoor.no_room", { name: marker.name });
+      }
+      return t("indoor.example", {
+        name: marker.name,
+        setpoint: this.format(marker.setpoint),
+        indoor: this.format(marker.indoor),
+        gap_label: t(marker.mode === "cool" ? "indoor.gap_cool" : "indoor.gap_heat"),
+        e: this.format(e),
+        gain: this.format(gain),
+        raw: this.format(1 - gain * e),
+        min: this.format(low),
+        max: this.format(high),
+        factor: this.format(marker.factor),
+        offset: this.format(marker.offset),
+        final: this.format(marker.final_offset),
+      });
+    });
+    return html`
+      <p class="helper">${t("indoor.help")}</p>
+      ${lines.length === 0 ? nothing : html`<ul class="summary">${lines.map((line) => html`<li>${line}</li>`)}</ul>`}
+      <div class="chart">
+        <vtherm-setpoint-curve-chart
+          .model=${factorModel(gain, low, high, markers)}
+          .language=${this.language}
+          .xTitle=${t("indoor.chart_x")}
+          .yTitle=${t("indoor.chart_y")}
+          .describe=${(marker: ChartMarker) =>
+            t("indoor.marker", { name: marker.name, e: this.format(marker.gap), factor: this.format(marker.offset) })}
+          storageKey="indoor"
+        ></vtherm-setpoint-curve-chart>
+      </div>
+    `;
+  }
+
   // --- la situation actuelle d'un thermostat --------------------------------
 
   protected renderNow(snapshot: Snapshot, uid: string): TemplateResult | typeof nothing {
@@ -925,12 +1084,22 @@ export abstract class CurveCardBase extends LitElement {
     const status = attributes["status"];
     const details: TemplateResult[] = [];
     if (status === "ok") {
+      const factor = attributes["indoor_factor"];
+      const shift =
+        typeof factor === "number" && Math.abs(factor - 1) > 1e-6
+          ? t("chart.shift_factor", {
+              offset: this.format(attributes["curve_offset"]),
+              factor: this.format(factor),
+              final: this.format(attributes["offset"]),
+            })
+          : t("chart.shift", { offset: this.format(attributes["offset"]) });
       details.push(html`<div class="detail">
         ${t("now.flow", {
           setpoint: this.format(attributes["vtherm_setpoint"]),
           outdoor: this.format(attributes["outdoor_temperature"]),
           gap: this.format(attributes["gap"]),
-          offset: this.format(attributes["offset"]),
+          shift,
+          unrounded: this.format(attributes["unrounded_setpoint"]),
           sent: this.format(diagnostic.value),
         })}
       </div>`);

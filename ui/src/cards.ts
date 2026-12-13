@@ -52,6 +52,7 @@ export class CentralCurveCard extends CurveCardBase {
           : t("central.followers", { count: followers.length, names: followers.join(", ") })}
       </p>
       ${this.renderEditor(hass, snapshot, this.edited(snapshot, saved), this.canEdit)}
+      ${this.renderMarkersTable(t("table.title"), this.previewMarkers)}
     `;
   }
 }

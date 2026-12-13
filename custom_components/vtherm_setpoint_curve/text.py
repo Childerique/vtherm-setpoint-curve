@@ -40,7 +40,7 @@ async def async_setup_entry(
 def _build_entities(
     runtime: PluginRuntime,
     target: SettingsTarget,
-    device: dr.DeviceEntry | None,
+    device: dr.DeviceEntry,
 ) -> list[CurveText]:
     """Les textes d'un ensemble de réglages."""
     return [CurveText(runtime, target, device, param) for param in TEXT_PARAMS]
@@ -57,7 +57,7 @@ class CurveText(CurveEntity, TextEntity):
         self,
         runtime: PluginRuntime,
         target: SettingsTarget,
-        device: dr.DeviceEntry | None,
+        device: dr.DeviceEntry,
         param: TextParam,
     ) -> None:
         super().__init__(runtime, target, device, param.key)

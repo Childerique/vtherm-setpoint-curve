@@ -38,7 +38,7 @@ async def async_setup_entry(
 def _build_entities(
     runtime: PluginRuntime,
     target: SettingsTarget,
-    device: dr.DeviceEntry | None,
+    device: dr.DeviceEntry,
 ) -> list[CurveSelect]:
     """Les listes de choix d'un ensemble de réglages."""
     return [CurveSelect(runtime, target, device, param) for param in SELECT_PARAMS]
@@ -53,7 +53,7 @@ class CurveSelect(CurveEntity, SelectEntity):
         self,
         runtime: PluginRuntime,
         target: SettingsTarget,
-        device: dr.DeviceEntry | None,
+        device: dr.DeviceEntry,
         param: SelectParam,
     ) -> None:
         super().__init__(runtime, target, device, param.key)

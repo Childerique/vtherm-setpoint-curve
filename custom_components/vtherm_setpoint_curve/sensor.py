@@ -43,7 +43,7 @@ async def async_setup_entry(
 def _build_entities(
     runtime: PluginRuntime,
     target: SettingsTarget,
-    device: dr.DeviceEntry | None,
+    device: dr.DeviceEntry,
 ) -> list[CurveSetpointSensor]:
     """Le capteur de diagnostic d'un thermostat (aucun pour les réglages centraux)."""
     if not isinstance(target, ThermostatRuntime):

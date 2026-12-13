@@ -77,7 +77,19 @@ export const en = {
   "chart.max": "max {value}",
   "chart.max_outside": "Maximum shift: {value} °C (above the chart)",
   "chart.handle": "Point {index}: gap {gap} °C, shift {offset} °C. Arrow keys move it.",
-  "chart.marker": "{name}: gap {gap} °C → shift {offset} °C",
+  "chart.marker": "{name}: gap {gap} °C → {shift}",
+  "chart.shift": "shift {offset} °C",
+  "chart.shift_factor": "shift {offset} × {factor} = {final} °C",
+  "chart.marker_sent": " → {unrounded} °C → rounded and sent: {sent} °C",
+  "chart.marker_sent_only": " → rounded and sent: {sent} °C",
+  "chart.marker_held": " (kept by the rounding hysteresis)",
+  "chart.marker_off": " (curve off for this thermostat)",
+  "chart.legend.label": "Show or hide",
+  "chart.legend.curve": "Curve",
+  "chart.legend.handles": "Points",
+  "chart.legend.max": "Maximum shift",
+  "chart.dashed_help":
+    "Dotted: the curve multiplied by the indoor factor of the thermostat, with the current room temperature — the shift it really gets.",
   "chart.marker_no_value": "{name}: gap {gap} °C → no value",
   "chart.gap_help":
     "Gap = setpoint − outdoor temperature when heating, outdoor temperature − setpoint when cooling.",
@@ -86,7 +98,8 @@ export const en = {
 
   // Situation actuelle
   "now.title": "Now",
-  "now.flow": "Setpoint {setpoint} °C, outdoor {outdoor} °C → gap {gap} °C → shift {offset} °C → sent {sent} °C",
+  "now.flow":
+    "Setpoint {setpoint} °C, outdoor {outdoor} °C → gap {gap} °C → {shift} → {unrounded} °C → rounded and sent: {sent} °C",
   "now.sent": "Sent to the air conditioner: {value} °C",
   "now.held": "Kept by the rounding hysteresis.",
   "now.outdoor_forced": "Outdoor temperature imposed in the plugin options.",
@@ -185,6 +198,42 @@ export const en = {
   "summary.off": "off",
   "action.retry": "Try again",
 
+  // Correction intérieure : explication
+  "indoor.gap_heat": "indoor gap (setpoint − room)",
+  "indoor.gap_cool": "indoor gap (room − setpoint, cooling)",
+  "indoor.example":
+    "{name}: setpoint {setpoint} °C, room {indoor} °C → {gap_label} = {e} °C → factor 1 − {gain} × {e} = {raw}, kept between {min} and {max}: {factor} → shift {offset} × {factor} = {final} °C",
+  "indoor.no_room": "{name}: room temperature unknown, factor 1.",
+  "indoor.help":
+    "The factor multiplies the shift of the curve. When the room is colder than the setpoint (heating), the factor goes down: the setpoint sent stays closer to the requested one, to warm the room faster. When the room is warmer, the factor goes up.",
+  "indoor.chart_x": "Indoor gap (°C)",
+  "indoor.chart_y": "Factor",
+  "indoor.chart_label": "Factor of the indoor correction",
+  "indoor.marker": "{name}: indoor gap {e} °C → factor {factor}",
+
+  // Tableau des thermostats
+  "table.title": "Thermostats that follow the central settings, with these settings",
+  "table.thermostat": "Thermostat",
+  "table.settings": "Settings",
+  "table.central": "central",
+  "table.own": "own",
+  "table.gap": "Gap",
+  "table.curve": "Curve",
+  "table.factor": "Factor",
+  "table.final": "Shift",
+  "table.unrounded": "Before rounding",
+  "table.sent": "Sent",
+  "table.off": "off",
+  "table.none": "—",
+
+  // Page « Courbes de consigne »
+  "page.title": "Setpoint curves",
+  "page.intro":
+    "The curves of all the thermostats managed by the plugin, with the current position of each one. The settings are changed in the general configuration (central settings) or in the menu of each thermostat.",
+  "page.central": "Central settings",
+  "page.own": "{name} (own settings)",
+  "page.none": "No thermostat is managed by the plugin.",
+
   // Widget
   "widget.title": "Setpoint curve",
   "widget.sent": "Sent {value} °C",
@@ -253,7 +302,19 @@ const fr = {
   "chart.max": "max {value}",
   "chart.max_outside": "Décalage maximal : {value} °C (au-dessus du graphique)",
   "chart.handle": "Point {index} : écart {gap} °C, décalage {offset} °C. Les flèches du clavier le déplacent.",
-  "chart.marker": "{name} : écart {gap} °C → décalage {offset} °C",
+  "chart.marker": "{name} : écart {gap} °C → {shift}",
+  "chart.shift": "décalage {offset} °C",
+  "chart.shift_factor": "décalage {offset} × {factor} = {final} °C",
+  "chart.marker_sent": " → {unrounded} °C → arrondi et envoyé : {sent} °C",
+  "chart.marker_sent_only": " → arrondi et envoyé : {sent} °C",
+  "chart.marker_held": " (gardé par l'hystérésis d'arrondi)",
+  "chart.marker_off": " (courbe éteinte pour ce thermostat)",
+  "chart.legend.label": "Afficher ou masquer",
+  "chart.legend.curve": "Courbe",
+  "chart.legend.handles": "Points",
+  "chart.legend.max": "Décalage maximal",
+  "chart.dashed_help":
+    "En pointillé : la courbe multipliée par le facteur intérieur du thermostat, avec la température actuelle de sa pièce — le décalage qu'il reçoit vraiment.",
   "chart.marker_no_value": "{name} : écart {gap} °C → pas de valeur",
   "chart.gap_help":
     "Écart = consigne − température extérieure en chauffage, température extérieure − consigne en clim.",
@@ -261,7 +322,8 @@ const fr = {
   "chart.stale": "La courbe affichée est la dernière valide.",
 
   "now.title": "En ce moment",
-  "now.flow": "Consigne {setpoint} °C, extérieur {outdoor} °C → écart {gap} °C → décalage {offset} °C → envoyé {sent} °C",
+  "now.flow":
+    "Consigne {setpoint} °C, extérieur {outdoor} °C → écart {gap} °C → {shift} → {unrounded} °C → arrondi et envoyé : {sent} °C",
   "now.sent": "Envoyé au climatiseur : {value} °C",
   "now.held": "Gardé par l'hystérésis d'arrondi.",
   "now.outdoor_forced": "Température extérieure imposée dans les options du plugin.",
@@ -355,6 +417,39 @@ const fr = {
   "summary.indoor": "gain {gain}, facteur entre {min} et {max}",
   "summary.off": "éteinte",
   "action.retry": "Réessayer",
+
+  "indoor.gap_heat": "écart intérieur (consigne − pièce)",
+  "indoor.gap_cool": "écart intérieur (pièce − consigne, clim)",
+  "indoor.example":
+    "{name} : consigne {setpoint} °C, pièce {indoor} °C → {gap_label} = {e} °C → facteur 1 − {gain} × {e} = {raw}, gardé entre {min} et {max} : {factor} → décalage {offset} × {factor} = {final} °C",
+  "indoor.no_room": "{name} : température de la pièce inconnue, facteur 1.",
+  "indoor.help":
+    "Le facteur multiplie le décalage de la courbe. Quand la pièce est plus froide que la consigne (chauffage), le facteur baisse : la consigne envoyée reste plus proche de celle demandée, pour chauffer la pièce plus vite. Quand la pièce est plus chaude, le facteur monte.",
+  "indoor.chart_x": "Écart intérieur (°C)",
+  "indoor.chart_y": "Facteur",
+  "indoor.chart_label": "Facteur de la correction intérieure",
+  "indoor.marker": "{name} : écart intérieur {e} °C → facteur {factor}",
+
+  "table.title": "Thermostats qui suivent les réglages centraux, avec ces réglages",
+  "table.thermostat": "Thermostat",
+  "table.settings": "Réglages",
+  "table.central": "centraux",
+  "table.own": "propres",
+  "table.gap": "Écart",
+  "table.curve": "Courbe",
+  "table.factor": "Facteur",
+  "table.final": "Décalage",
+  "table.unrounded": "Avant arrondi",
+  "table.sent": "Envoyé",
+  "table.off": "éteinte",
+  "table.none": "—",
+
+  "page.title": "Courbes de consigne",
+  "page.intro":
+    "Les courbes de tous les thermostats gérés par le plugin, avec la position actuelle de chacun. Les réglages se modifient dans la configuration générale (réglages centraux) ou dans le menu de chaque thermostat.",
+  "page.central": "Réglages centraux",
+  "page.own": "{name} (réglages propres)",
+  "page.none": "Aucun thermostat n'est géré par le plugin.",
 
   "widget.title": "Courbe de consigne",
   "widget.sent": "Envoyé {value} °C",

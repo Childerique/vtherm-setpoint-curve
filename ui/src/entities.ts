@@ -46,6 +46,18 @@ export function covered(hass: Hass, thermostatId: string): boolean {
 }
 
 /**
+ * Le plugin gère-t-il au moins un thermostat ? (Page « Courbes de consigne ».)
+ * Sans registre des entités (ancienne version de HA), on répond oui.
+ */
+export function anyCovered(hass: Hass): boolean {
+  const entities = hass.entities;
+  if (entities === undefined) {
+    return true;
+  }
+  return Object.values(entities).some((entry) => entry.platform === PLUGIN_DOMAIN && entry.translation_key === KEY_ENABLED);
+}
+
+/**
  * Le statut de la rubrique dans le menu d'un thermostat :
  * - « Désactivé » quand la courbe est éteinte pour ce thermostat ;
  * - « Central » quand il suit les réglages centraux ;

@@ -77,6 +77,8 @@ VT_DOMAIN = "versatile_thermostat"
 # Clés de la configuration d'un VTherm, telles que VT les enregistre.
 VT_CONF_THERMOSTAT_TYPE = "thermostat_type"
 VT_THERMOSTAT_OVER_CLIMATE = "thermostat_over_climate"
+#: Type de l'entrée « configuration centrale » de VT.
+VT_THERMOSTAT_CENTRAL_CONFIG = "thermostat_central_config"
 VT_CONF_AUTO_REGULATION_MODE = "auto_regulation_mode"
 VT_AUTO_REGULATION_VALVE = "auto_regulation_valve"
 VT_CONF_UNDERLYING_LIST = "underlying_entity_ids"

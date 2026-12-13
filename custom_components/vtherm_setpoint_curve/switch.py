@@ -47,7 +47,7 @@ async def async_setup_entry(
 def _build_entities(
     runtime: PluginRuntime,
     target: SettingsTarget,
-    device: dr.DeviceEntry | None,
+    device: dr.DeviceEntry,
 ) -> list[CurveSwitch]:
     """Les interrupteurs d'un ensemble de réglages."""
     return [
@@ -66,7 +66,7 @@ class CurveSwitch(CurveEntity, SwitchEntity):
         self,
         runtime: PluginRuntime,
         target: SettingsTarget,
-        device: dr.DeviceEntry | None,
+        device: dr.DeviceEntry,
         param: SwitchParam,
     ) -> None:
         super().__init__(runtime, target, device, param.key)

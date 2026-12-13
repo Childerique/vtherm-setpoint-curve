@@ -37,7 +37,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN
@@ -104,9 +104,11 @@ from .const import (
     VT_CONF_THERMOSTAT_TYPE,
     VT_CONF_UNDERLYING_LIST,
     VT_DOMAIN,
+    VT_THERMOSTAT_CENTRAL_CONFIG,
     VT_THERMOSTAT_OVER_CLIMATE,
 )
 from .curve import CURVE_FORMULA, CurveError
+from .entity import central_device_info
 from .formula import help_catalog
 from .storage import shared_record
 
@@ -228,6 +230,44 @@ def known_vtherms(hass: HomeAssistant) -> dict[str, VThermInfo]:
             disabled=entry.disabled_by is not None,
         )
     return result
+
+
+def memory_conditions(inputs: Inputs) -> tuple[Any, ...]:
+    """Les conditions d'un calcul, comparées à celles de la mémoire de l'hystérésis.
+
+    L'hystérésis ne s'applique que si elles n'ont pas changé depuis le calcul
+    précédent (voir PluginRuntime.evaluate).
+    """
+    path = inputs.path
+    return (
+        inputs.mode,
+        inputs.requested,
+        inputs.setpoint,
+        path.regulation_step,
+        path.device_step,
+        path.device_min,
+        path.device_max,
+    )
+
+
+def vt_central_device(hass: HomeAssistant) -> dr.DeviceEntry | None:
+    """L'appareil de la configuration centrale de VT, s'il existe.
+
+    VT crée cet appareil pour les entités de sa configuration centrale
+    (températures centrales des préréglages...), avec pour identifiant
+    (versatile_thermostat, identifiant de l'entrée de configuration). Le plugin
+    y rattache ses réglages centraux : ils apparaissent alors avec le reste de
+    la configuration centrale de VT.
+    """
+    device_registry = dr.async_get(hass)
+    for entry in hass.config_entries.async_entries(VT_DOMAIN):
+        conf = {**entry.data, **entry.options}
+        if conf.get(VT_CONF_THERMOSTAT_TYPE) != VT_THERMOSTAT_CENTRAL_CONFIG or entry.disabled_by is not None:
+            continue
+        device = device_registry.async_get_device_by_identifier((VT_DOMAIN, entry.entry_id), entry.entry_id)
+        if device is not None:
+            return device
+    return None
 
 
 def uid_from_unique_id(unique_id: str) -> str | None:
@@ -490,7 +530,7 @@ class ThermostatRuntime(SettingsTarget):
 # fournit pour créer ses entités pour un ensemble de réglages donné. L'appareil
 # est celui du VTherm, ou None pour les réglages centraux (les entités
 # décrivent alors elles-mêmes leur appareil, créé par le plugin).
-EntityBuilder = Callable[["PluginRuntime", SettingsTarget, "dr.DeviceEntry | None"], "list[Entity]"]
+EntityBuilder = Callable[["PluginRuntime", SettingsTarget, "dr.DeviceEntry"], "list[Entity]"]
 
 
 # ---------------------------------------------------------------------------
@@ -520,6 +560,16 @@ class PluginRuntime:
         # Les réglages centraux, et ceux de chaque thermostat.
         self.central = CentralTarget(store.get_central())
         self._central_entities_added = False
+        # Synchronisation prévue une seconde plus tard (voir _sync_later).
+        self._cancel_sync_later: Callable[[], None] | None = None
+        # True dès que ces entités sont inscrites au registre de HA (leur
+        # inscription prend un instant après leur création).
+        self._central_registered = False
+        # Les entités des réglages centraux inscrites au registre de HA.
+        self._central_entity_ids: set[str] = set()
+        # Protection contre une synchronisation lancée pendant une autre.
+        self._syncing = False
+        self._sync_again = False
         self.thermostats: dict[str, ThermostatRuntime] = {}
         # Pour chaque plateforme : la fonction HA qui ajoute des entités, et la
         # fabrique d'entités de la plateforme.
@@ -611,14 +661,28 @@ class PluginRuntime:
         """
         if self.closing or len(self._platforms) < len(PLATFORMS):
             return  # déchargement en cours, ou plateformes pas toutes chargées
+        if self._syncing:
+            # Appelée de nouveau pendant qu'elle tourne (une suppression ou une
+            # création qu'elle fait prévient aussitôt le plugin) : on refera un
+            # tour à la fin, plutôt que de tout mélanger.
+            self._sync_again = True
+            return
+        self._syncing = True
+        try:
+            self._sync_again = True
+            while self._sync_again:
+                self._sync_again = False
+                self._sync_once()
+        finally:
+            self._syncing = False
+
+    @callback
+    def _sync_once(self) -> None:
+        """Un tour de async_sync_thermostats."""
         known = known_vtherms(self.hass)
         self._remove_orphans(known)
 
-        if not self._central_entities_added:
-            # Les entités des réglages centraux, une seule fois.
-            self._central_entities_added = True
-            for add_entities, builder in self._platforms.values():
-                add_entities(builder(self, self.central, None))
+        self._sync_central_entities()
 
         device_registry = dr.async_get(self.hass)
         for uid, info in known.items():
@@ -636,6 +700,72 @@ class PluginRuntime:
             for add_entities, builder in self._platforms.values():
                 add_entities(builder(self, thermostat_runtime, device))
             _LOGGER.info("%s : entités de la courbe de consigne ajoutées", info.title)
+
+    def _central_device(self) -> dr.DeviceEntry:
+        """L'appareil des réglages centraux.
+
+        Celui de la configuration centrale de VT s'il existe ; sinon un appareil
+        du plugin, « Courbe de consigne – réglages centraux » (créé s'il manque).
+        """
+        device = vt_central_device(self.hass)
+        if device is not None:
+            return device
+        return dr.async_get(self.hass).async_get_or_create(config_entry_id=self.entry_id, **central_device_info())
+
+    def _central_registry_entries(self) -> list[er.RegistryEntry]:
+        """Les entités des réglages centraux connues du registre de HA."""
+        registry = er.async_get(self.hass)
+        return [
+            entry
+            for entry in er.async_entries_for_config_entry(registry, self.entry_id)
+            if uid_from_unique_id(entry.unique_id) == CENTRAL_UID
+        ]
+
+    @callback
+    def _sync_central_entities(self) -> None:
+        """Crée les entités des réglages centraux, et les garde sur le bon appareil.
+
+        - première fois : création, sur l'appareil de la configuration centrale
+          de VT, ou sur celui du plugin s'il n'y en a pas ;
+        - configuration centrale de VT créée ou supprimée ensuite : les entités
+          changent d'appareil (même identifiant, donc même historique et mêmes
+          noms personnalisés ; les réglages sont enregistrés à part) ;
+        - si HA a supprimé ces entités avec l'appareil de VT, elles sont recréées
+          sur celui du plugin.
+        L'appareil du plugin est supprimé quand il n'a plus d'entité.
+        """
+        device = self._central_device()
+        entries = self._central_registry_entries()
+        self._central_entity_ids = {entry.entity_id for entry in entries}
+        registered = bool(entries)
+        # Recréées seulement si elles ont été inscrites puis supprimées par HA
+        # (pas pendant leur inscription, qui suit de peu leur création).
+        removed_by_ha = self._central_registered and not registered
+        self._central_registered = registered
+        if not self._central_entities_added or removed_by_ha:
+            self._central_entities_added = True
+            self._central_registered = False
+            for add_entities, builder in self._platforms.values():
+                add_entities(builder(self, self.central, device))
+        elif any(entry.device_id != device.id for entry in entries):
+            # Nouvel appareil, ou appareil supprimé (HA a alors retiré le lien).
+            registry = er.async_get(self.hass)
+            for entry in entries:
+                if entry.device_id != device.id:
+                    registry.async_update_entity(entry.entity_id, device_id=device.id)
+            _LOGGER.info("Réglages centraux de la courbe de consigne déplacés sur l'appareil « %s »", device.name)
+        self._remove_empty_plugin_device(device.id)
+
+    @callback
+    def _remove_empty_plugin_device(self, used_device_id: str) -> None:
+        """Supprime l'appareil des réglages centraux du plugin s'il ne sert plus."""
+        device_registry = dr.async_get(self.hass)
+        own = device_registry.async_get_device_by_identifier((DOMAIN, CENTRAL_UID), self.entry_id)
+        if own is None or own.id == used_device_id:
+            return
+        if er.async_entries_for_device(er.async_get(self.hass), own.id, include_disabled_entities=True):
+            return
+        device_registry.async_remove_device(own.id)
 
     def _remove_orphans(self, known: Mapping[str, VThermInfo]) -> None:
         """Fait le ménage pour les VTherm que le plugin ne gère plus.
@@ -665,11 +795,53 @@ class PluginRuntime:
     def async_handle_registry_event(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
         """Réagit à l'ajout, à la modification ou à la suppression d'une entité.
 
-        Seules les entités climate nous intéressent : un VTherm créé ou supprimé
-        ajoute ou retire son entité climate dans le registre.
+        - une entité climate : un VTherm créé ou supprimé ajoute ou retire son
+          entité climate dans le registre ;
+        - une entité des réglages centraux supprimée par HA : c'est ce qui se
+          passe quand on supprime la configuration centrale de VT (HA supprime
+          les entités de son appareil). On les recrée alors sur l'appareil du
+          plugin, une seconde plus tard, quand HA a fini de les retirer.
         """
-        if event.data["entity_id"].startswith(f"{CLIMATE_DOMAIN}."):
+        entity_id = event.data["entity_id"]
+        action = event.data["action"]
+        if entity_id.startswith(f"{CLIMATE_DOMAIN}."):
             self.async_sync_thermostats()
+            return
+        if action == "create":
+            entry = er.async_get(self.hass).async_get(entity_id)
+            if entry is not None and entry.config_entry_id == self.entry_id and uid_from_unique_id(entry.unique_id) == CENTRAL_UID:
+                self._central_entity_ids.add(entity_id)
+        elif action == "remove" and entity_id in self._central_entity_ids:
+            self._central_entity_ids.discard(entity_id)
+            if not self._central_entity_ids and not self.closing:
+                self._sync_later()
+
+    @callback
+    def _sync_later(self) -> None:
+        """Synchronise dans une seconde (une seule fois, même si on le demande plusieurs fois)."""
+        if self._cancel_sync_later is not None:
+            return
+
+        @callback
+        def _run(_now: Any) -> None:
+            self._cancel_sync_later = None
+            self.async_sync_thermostats()
+
+        self._cancel_sync_later = async_call_later(self.hass, 1, _run)
+
+    @callback
+    def async_handle_device_event(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        """Réagit à la création ou à la suppression d'un appareil.
+
+        C'est peut-être la configuration centrale de VT : les réglages centraux
+        du plugin changent alors d'appareil. Pour une suppression, on attend une
+        seconde que HA ait fini de défaire les liens vers cet appareil.
+        """
+        action = event.data["action"]
+        if action == "create":
+            self.async_sync_thermostats()
+        elif action == "remove" and not self.closing:
+            self._sync_later()
 
     # --- modification d'un réglage par l'utilisateur -----------------------
 
@@ -857,15 +1029,7 @@ class PluginRuntime:
         # d'un arrondi simple, pour qu'un changement voulu (nouvelle consigne,
         # changement de mode...) passe tout de suite.
         path = inputs.path
-        conditions = (
-            inputs.mode,
-            inputs.requested,
-            inputs.setpoint,
-            path.regulation_step,
-            path.device_step,
-            path.device_min,
-            path.device_max,
-        )
+        conditions = memory_conditions(inputs)
         memory = thermostat_runtime.memory
         previous = memory[1] if memory is not None and memory[0] == conditions else None
 
@@ -1189,8 +1353,9 @@ class PluginRuntime:
         - points : [écart, décalage] sur toute la plage affichée (décalage None
           là où une formule ne peut pas être calculée) ;
         - handles : les deux points de la courbe (droite et logistique) ;
-        - markers : la situation actuelle de chaque thermostat concerné (son
-          écart du moment et le décalage que donnerait cette courbe) ;
+        - markers : la situation actuelle de chaque thermostat concerné, avec
+          ces réglages : écart, décalage de la courbe, facteur intérieur,
+          décalage final, valeur arrondie envoyée (voir _preview_marker) ;
         - error : la modification serait refusée (et pourquoi) ;
         - warning : la formule ne se calcule pas pour certains écarts ;
         - formula : la formule qui serait enregistrée.
@@ -1240,14 +1405,10 @@ class PluginRuntime:
         for tr in concerned:
             if not isinstance(tr, ThermostatRuntime):
                 continue
-            gap = self._current_gap(tr)
-            if gap is None:
-                continue
-            try:
-                offset: float | None = round(curve(gap), 4)
-            except CurveError:
-                offset = None
-            markers.append({"uid": tr.uid, "name": tr.name, "gap": round(gap, 2), "offset": offset})
+            # Réglages de ce thermostat avec cet aperçu (son interrupteur à lui).
+            marker = self._preview_marker(tr, replace(settings, enabled=tr.settings.enabled) if target.is_central else settings)
+            if marker is not None:
+                markers.append(marker)
 
         return {
             "points": points,
@@ -1261,6 +1422,61 @@ class PluginRuntime:
             "markers": markers,
             "error": None,
             "warning": warning,
+        }
+
+    def _preview_marker(self, thermostat_runtime: ThermostatRuntime, settings: Settings) -> dict[str, Any] | None:
+        """La situation d'un thermostat avec ces réglages, pour le graphique.
+
+        On refait tout le calcul avec la dernière demande de VT : écart,
+        décalage de la courbe, facteur de la correction intérieure, décalage
+        final et valeur que recevrait le climatiseur (arrondie, avec la même
+        mémoire de l'hystérésis que le vrai calcul). Rien n'est enregistré.
+        Sans demande de VT pour l'instant, seul l'écart du dernier calcul est
+        connu. None si l'écart n'est pas connu non plus.
+        """
+        base: dict[str, Any] = {"uid": thermostat_runtime.uid, "name": thermostat_runtime.name, "enabled": settings.enabled}
+        thermostat = find_vtherm_entity(self.hass, thermostat_runtime.uid)
+        prepared = (
+            self._prepare(thermostat, *thermostat_runtime.last_request)
+            if thermostat is not None and thermostat_runtime.last_request is not None
+            else None
+        )
+        if prepared is None or isinstance(prepared, Diagnostic):
+            gap = self._current_gap(thermostat_runtime)
+            if gap is None:
+                return None
+            try:
+                offset: float | None = round(settings.curve()(gap), 4)
+            except CurveError:
+                offset = None
+            return {**base, "gap": round(gap, 2), "offset": offset}
+        inputs = prepared[0]
+        memory = thermostat_runtime.memory
+        previous = memory[1] if memory is not None and memory[0] == memory_conditions(inputs) else None
+        gap = gap_for(inputs.mode, inputs.setpoint, inputs.outdoor)
+        details = {
+            **base,
+            "gap": round(gap, 2),
+            "mode": inputs.mode,
+            "setpoint": inputs.setpoint,
+            "outdoor": inputs.outdoor,
+            "indoor": inputs.indoor,
+            "requested": inputs.requested,
+        }
+        try:
+            result = compute(settings, inputs, previous)
+        except CurveError:
+            return {**details, "offset": None}
+        return {
+            **details,
+            "offset": round(result.curve_offset, 4),
+            "factor": round(result.indoor_factor, 4),
+            "final_offset": round(result.offset, 4),
+            "unrounded": round(result.unrounded, 3),
+            # Ce que recevrait le climatiseur : la valeur arrondie. Courbe éteinte
+            # pour ce thermostat : VT envoie sa propre consigne.
+            "sent": result.received if settings.enabled else None,
+            "held": result.held_by_hysteresis,
         }
 
     def _current_gap(self, thermostat_runtime: ThermostatRuntime) -> float | None:
@@ -1286,4 +1502,7 @@ class PluginRuntime:
         if self._cancel_attach_check is not None:
             self._cancel_attach_check()
             self._cancel_attach_check = None
+        if self._cancel_sync_later is not None:
+            self._cancel_sync_later()
+            self._cancel_sync_later = None
         self._pending.clear()

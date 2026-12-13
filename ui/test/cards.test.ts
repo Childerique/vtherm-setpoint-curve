@@ -236,13 +236,52 @@ describe("réglages centraux", () => {
   });
 });
 
+describe("calcul et correction intérieure", () => {
+  it("la configuration centrale montre le calcul de chaque thermostat, valeur arrondie comprise", async () => {
+    const { card } = await renderCentral();
+    const rows = [...(card.shadowRoot?.querySelectorAll("tbody tr") ?? [])].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim()),
+    );
+    expect(rows).toEqual([["Salon", "9.5", "1.05", "1", "1.05", "16.45", "16.5"]]);
+    const legend = card.shadowRoot?.querySelector("vtherm-setpoint-curve-chart")?.shadowRoot?.querySelector(".legend")?.textContent ?? "";
+    expect(legend).toContain("Salon: gap 9.5 °C → shift 1.05 °C → 16.45 °C → rounded and sent: 16.5 °C");
+  });
+
+  it("correction intérieure : l'exemple chiffré et le graphique du facteur", async () => {
+    const { card, plugin } = await renderCentral();
+    plugin.preview = () =>
+      makePreview({
+        markers: [
+          { uid: THERMOSTAT_ID, name: "Salon", enabled: true, gap: 9.5, mode: "heat", setpoint: 18.5, outdoor: 9, indoor: 17.1,
+            requested: 18.5, offset: 1.05, factor: 0.3, final_offset: 0.315, unrounded: 18.185, sent: 18, held: false },
+        ],
+      });
+    field(card, "indoor_enabled").change(true);
+    await wait(PREVIEW_DELAY_MS + 50);
+    await settle(card);
+    const text = card.shadowRoot?.textContent ?? "";
+    expect(text).toContain(
+      "Salon: setpoint 18.5 °C, room 17.1 °C → indoor gap (setpoint − room) = 1.4 °C → factor 1 − 1 × 1.4 = -0.4, kept between 0 and 2: 0.3 → shift 1.05 × 0.3 = 0.32 °C",
+    );
+    const charts = [...(card.shadowRoot?.querySelectorAll("vtherm-setpoint-curve-chart") ?? [])] as (HTMLElement & {
+      model: { markers: { gap: number; offset: number }[]; maxOffset: number };
+    })[];
+    expect(charts).toHaveLength(2);
+    expect(charts[1]?.model.markers[0]).toMatchObject({ gap: 1.4, offset: 0.3 });
+    expect(charts[1]?.model.maxOffset).toBe(2);
+    // Sur le graphique principal : la courbe en pointillé du thermostat.
+    await settle(charts[0] as unknown as { updateComplete: Promise<unknown> });
+    expect(charts[0]?.shadowRoot?.querySelectorAll("path.dashed").length).toBeGreaterThan(0);
+  });
+});
+
 describe("réglages d'un thermostat", () => {
   it("suit les réglages centraux : résumé, graphique en lecture seule", async () => {
     const { card, plugin } = await renderThermostat();
     expect(plugin.messages[1]).toMatchObject({ type: "vtherm_setpoint_curve/preview", target: THERMOSTAT_ID });
     const text = card.shadowRoot?.textContent ?? "";
     expect(text).toContain("This thermostat uses the central settings");
-    expect(text).toContain("Setpoint 17.5 °C, outdoor 8 °C → gap 9.5 °C → shift 1.05 °C → sent 16.5 °C");
+    expect(text).toContain("Setpoint 17.5 °C, outdoor 8 °C → gap 9.5 °C → shift 1.05 °C → 16.45 °C → rounded and sent: 16.5 °C");
     expect(card.shadowRoot?.querySelector('[data-key="gap_1"]')).toBeNull();
     const chart = card.shadowRoot?.querySelector("vtherm-setpoint-curve-chart") as HTMLElement & { editable: boolean };
     expect(chart.editable).toBe(false);
