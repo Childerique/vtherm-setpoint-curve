@@ -24,7 +24,7 @@ from .const import CONF_FORCED_OUTDOOR, CONF_OUTDOOR_SENSOR, CONFIG_ENTRY_MINOR_
 TITLE = "VTherm Setpoint Curve"
 
 
-def _schema(current: dict[str, Any]) -> vol.Schema:
+def _schema(current: dict[str, Any], unit: str) -> vol.Schema:
     """Le formulaire. current : les valeurs actuelles, pré-remplies.
 
     Les deux champs sont facultatifs. On pré-remplit avec « suggested_value »
@@ -48,7 +48,8 @@ def _schema(current: dict[str, Any]) -> vol.Schema:
                     min=-50,
                     max=60,
                     step=0.1,
-                    unit_of_measurement="°C",
+                    # L'unité de Home Assistant (°C ou °F) : celle des consignes de VT.
+                    unit_of_measurement=unit,
                     mode=selector.NumberSelectorMode.BOX,
                 )
             ),
@@ -79,7 +80,7 @@ class SetpointCurveConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Première étape (et seule) de l'ajout de l'intégration."""
         if user_input is not None:
             return self.async_create_entry(title=TITLE, data=_clean(user_input))
-        return self.async_show_form(step_id="user", data_schema=_schema({}))
+        return self.async_show_form(step_id="user", data_schema=_schema({}, self.hass.config.units.temperature_unit))
 
     @staticmethod
     @callback
@@ -99,4 +100,4 @@ class SetpointCurveOptionsFlow(config_entries.OptionsFlow):
             # plugin est prévenu (voir _async_options_updated dans __init__.py).
             return self.async_create_entry(data=_clean(user_input))
         current = {**self.config_entry.data, **self.config_entry.options}
-        return self.async_show_form(step_id="init", data_schema=_schema(current))
+        return self.async_show_form(step_id="init", data_schema=_schema(current, self.hass.config.units.temperature_unit))

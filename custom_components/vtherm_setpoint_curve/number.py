@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import NUMBER_PARAMS, NumberParam
 from .entity import CurveEntity
-from .runtime import PluginRuntime, SettingsTarget, get_runtime
+from .runtime import PluginRuntime, SettingsTarget, display_unit, get_runtime
 
 
 async def async_setup_entry(
@@ -74,7 +74,8 @@ class CurveNumber(CurveEntity, NumberEntity):
         self._attr_native_min_value = param.minimum
         self._attr_native_max_value = param.maximum
         self._attr_native_step = param.step
-        self._attr_native_unit_of_measurement = param.unit
+        # Unité de Home Assistant (°C ou °F), celle des consignes de VT.
+        self._attr_native_unit_of_measurement = display_unit(runtime.hass, param.unit)
         self._attr_icon = param.icon
 
     @property

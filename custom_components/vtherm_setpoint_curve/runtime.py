@@ -178,6 +178,20 @@ def hvac_mode_name(mode: Any) -> str:
 
 #: Les unités de température que l'on sait convertir.
 _TEMPERATURE_UNITS = frozenset(unit.value for unit in UnitOfTemperature)
+#: Les entités dont l'unité refusée a déjà été signalée dans le journal.
+_WARNED_UNITS: set[tuple[str, str]] = set()
+
+
+def display_unit(hass: HomeAssistant, unit: str | None) -> str | None:
+    """L'unité d'un réglage dans l'unité de Home Assistant.
+
+    Les écarts et décalages sont des différences de températures : avec Home
+    Assistant en °F, ils sont en °F (et le gain en /°F). Rien n'est converti :
+    seule l'étiquette suit l'unité des consignes de VT.
+    """
+    if unit is None:
+        return None
+    return unit.replace("°C", hass.config.units.temperature_unit)
 
 
 def read_temperature(hass: HomeAssistant, entity_id: str) -> float | None:
@@ -207,7 +221,11 @@ def read_temperature(hass: HomeAssistant, entity_id: str) -> float | None:
     if unit in (None, ""):
         return value
     if unit not in _TEMPERATURE_UNITS:
-        _LOGGER.warning("%s : unité « %s », ce n'est pas une température : elle n'est pas utilisée", entity_id, unit)
+        # Signalé une seule fois par entité et par unité (ce calcul est refait
+        # à chaque cycle de VT).
+        if (entity_id, unit) not in _WARNED_UNITS:
+            _WARNED_UNITS.add((entity_id, unit))
+            _LOGGER.warning("%s : unité « %s », ce n'est pas une température : elle n'est pas utilisée", entity_id, unit)
         return None
     target = hass.config.units.temperature_unit
     if unit != target:
@@ -1415,7 +1433,8 @@ class PluginRuntime:
             "central": shared_record(self.central.settings),
             "thermostats": thermostats,
             "limits": {
-                p.field: {"min": p.minimum, "max": p.maximum, "step": p.step, "unit": p.unit} for p in NUMBER_PARAMS
+                p.field: {"min": p.minimum, "max": p.maximum, "step": p.step, "unit": display_unit(self.hass, p.unit)}
+                for p in NUMBER_PARAMS
             },
             "curve_types": list(SELECT_PARAMS[0].options),
             "formula_help": help_catalog(),

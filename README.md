@@ -229,7 +229,7 @@ Exemples avec les réglages par défaut (courbe en S, maximum 2 °C, pas de 0,5,
 
 Par ordre de priorité :
 1. **Température extérieure imposée (test)**, dans la configuration du plugin (bouton
-   « Configurer »). Elle remplace toute autre source, pour tous les thermostats. Elle est faite pour
+   « Configurer »), dans l'unité de Home Assistant. Elle remplace toute autre source, pour tous les thermostats. Elle est faite pour
    essayer la courbe ; laisse ce champ vide en usage normal.
 2. **Température extérieure (entité)**, dans la configuration du plugin : un capteur, une entrée
    numérique ou une entité météo.

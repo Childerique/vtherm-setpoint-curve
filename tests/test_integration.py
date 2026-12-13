@@ -222,6 +222,7 @@ async def test_entities_on_vtherm_device(hass: HomeAssistant, fake_temp_sensor, 
     gap_1 = hass.states.get(central_entity_id(hass, "number", "curve_gap_1"))
     assert gap_1.state == "10.0"
     assert gap_1.attributes["friendly_name"] == "Setpoint curve – central settings Curve point 1: gap"
+    assert gap_1.attributes["unit_of_measurement"] == "°C"
     assert hass.states.get(central_entity_id(hass, "number", "curve_offset_2")).state == "0.5"
     assert hass.states.get(central_entity_id(hass, "number", "curve_rounding_hysteresis")).state == "0.1"
     # Depuis la 0.6.3 : courbe en S par défaut, décalage maximal 2 °C.
@@ -1622,6 +1623,9 @@ async def test_two_air_conditioners_with_different_steps(hass: HomeAssistant, ca
     assert per_device["climate.mock_climate_b"] == vt_send_transform(16.5, SendPath(0.5, 1.0, 7.0, 30.0))
     assert per_device["climate.mock_climate_b"] != 16.5
     assert any("n'ont pas les mêmes pas" in record.getMessage() for record in caplog.records)
+    # Ce que chaque climatiseur a vraiment reçu de VT.
+    assert vtherm.underlying_entity(0).last_sent_temperature == 16.5
+    assert vtherm.underlying_entity(1).last_sent_temperature == per_device["climate.mock_climate_b"]
     await cleanup(hass, vtherm, plugin)
 
 
@@ -1638,3 +1642,25 @@ async def test_vtherm_api_too_old(hass: HomeAssistant, fake_temp_sensor, fake_ex
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "register_feature_manager" in (entry.reason or "")
     vtherm.remove_thermostat()
+
+
+
+async def test_units_follow_home_assistant(hass: HomeAssistant):
+    """Home Assistant en °F : température extérieure convertie en °F, réglages affichés en °F."""
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM  # noqa: PLC0415
+
+    from custom_components.vtherm_setpoint_curve.runtime import display_unit, read_temperature  # noqa: PLC0415
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    hass.states.async_set("sensor.dehors_c", "5", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.dehors_f", "41", {"unit_of_measurement": "°F"})
+    hass.states.async_set("sensor.sans_unite", "41")
+    hass.states.async_set("weather.maison", "sunny", {"temperature": 5, "temperature_unit": "°C"})
+    hass.states.async_set("sensor.humidite", "41", {"unit_of_measurement": "%"})
+    assert read_temperature(hass, "sensor.dehors_c") == pytest.approx(41.0)
+    assert read_temperature(hass, "sensor.dehors_f") == 41.0
+    assert read_temperature(hass, "sensor.sans_unite") == 41.0
+    assert read_temperature(hass, "weather.maison") == pytest.approx(41.0)
+    assert read_temperature(hass, "sensor.humidite") is None
+    assert read_temperature(hass, "sensor.absent") is None
+    assert display_unit(hass, "°C") == "°F" and display_unit(hass, "/°C") == "/°F" and display_unit(hass, None) is None
