@@ -18,7 +18,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, Platform, UnitOfTemperature
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -56,12 +56,17 @@ class CurveSetpointSensor(CurveEntity, SensorEntity):
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 1
     # Le capteur est toujours disponible, même quand le thermostat suit les
     # réglages centraux.
     _follows_central = False
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """L'unité de Home Assistant : la valeur est la consigne envoyée par VT,
+        dans cette unité (°C ou °F). Le plugin se recharge si elle change."""
+        return self.hass.config.units.temperature_unit
 
     async def async_added_to_hass(self) -> None:
         """S'abonne aux résultats du calcul de ce thermostat (voir entity.py)."""

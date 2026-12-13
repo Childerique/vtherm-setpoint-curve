@@ -46,7 +46,7 @@ import {
   warningText,
 } from "./settings.js";
 import type { Values } from "./settings.js";
-import { keyOr, messageKey, t, useTemperatureUnit } from "./translations.js";
+import { keyOr, messageKey, t, temperatureSymbol, useTemperatureUnit } from "./translations.js";
 import type { MessageKey } from "./translations.js";
 
 /** Délai entre la dernière modification et le recalcul du graphique. */
@@ -1118,7 +1118,7 @@ export abstract class CurveCardBase extends LitElement {
         if (values.size > 1) {
           const names = entries.map(([entityId, value]) => {
             const name = this.hass?.states[entityId]?.attributes["friendly_name"];
-            return `${typeof name === "string" ? name : entityId} ${this.format(value)} °C`;
+            return `${typeof name === "string" ? name : entityId} ${this.format(value)} ${temperatureSymbol()}`;
           });
           details.push(html`<div class="detail">${t("now.per_device", { values: names.join(", ") })}</div>`);
         }
@@ -1151,8 +1151,8 @@ export function summaryOf(values: Values, format: (value: unknown) => string): s
       );
     }
   }
-  lines.push(item(t("field.max_offset.label"), `${format(values["max_offset"])} °C`));
-  lines.push(item(t("field.hysteresis.label"), `${format(values["hysteresis"])} °C`));
+  lines.push(item(t("field.max_offset.label"), `${format(values["max_offset"])} ${temperatureSymbol()}`));
+  lines.push(item(t("field.hysteresis.label"), `${format(values["hysteresis"])} ${temperatureSymbol()}`));
   lines.push(
     item(
       t("section.indoor"),

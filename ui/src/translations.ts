@@ -490,6 +490,11 @@ export function useTemperatureUnit(hass: { readonly config?: { readonly unit_sys
   temperatureUnit = unit === "°F" ? "°F" : "°C";
 }
 
+/** L'unité des températures de Home Assistant, pour les textes construits hors de t(). */
+export function temperatureSymbol(): string {
+  return temperatureUnit;
+}
+
 /** Traduit une clé dans la langue choisie par le tableau de bord (et l'unité de Home Assistant). */
 export function t(key: MessageKey, params?: TranslationParams): string {
   const text = translations.t(key, params);

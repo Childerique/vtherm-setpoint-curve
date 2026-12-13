@@ -15,6 +15,7 @@ import {
   updateDraft,
   warningText,
 } from "../src/settings.js";
+import { summaryOf } from "../src/editor.js";
 import { t, translations, useTemperatureUnit } from "../src/translations.js";
 import { CENTRAL_SETTINGS, THERMOSTAT_ID, makeHass, thermostatSettings } from "./helpers.js";
 
@@ -175,6 +176,10 @@ describe("unité des températures", () => {
       // Les formules s'écrivent toujours en °C.
       expect(t("help.variable")).toContain("°C");
       expect(t("example.clamp")).toContain("°C");
+      // Le résumé des réglages centraux, construit en partie hors de t().
+      const summary = summaryOf(CENTRAL_SETTINGS, String).join("\n");
+      expect(summary).toContain("°F");
+      expect(summary).not.toContain("°C");
       useTemperatureUnit({ config: { unit_system: { temperature: "°C" } } });
       expect(t("now.sent", { value: "16.5" })).toContain("16.5 °C");
       // Sans information : °C.

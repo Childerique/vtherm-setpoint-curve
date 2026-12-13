@@ -302,7 +302,7 @@ async def test_user_case_heating(hass: HomeAssistant, fake_temp_sensor, fake_ext
 
     assert sent(vtherm) == 16.5
     state = sensor_state(hass, vtherm)
-    assert float(state.state) == 16.5
+    assert float(state.state) == 16.5 and state.attributes["unit_of_measurement"] == "°C"
     attrs = state.attributes
     assert attrs["status"] == "ok"
     assert attrs["outdoor_temperature"] == 8.0 and attrs["outdoor_source"] == "vtherm"
@@ -1707,7 +1707,10 @@ async def test_fahrenheit_end_to_end(hass: HomeAssistant, hass_ws_client, fake_t
 
     # Écart 17,1 °F = 9,5 °C → courbe 1,055 °C = 1,899 °F → 61,601 → 61,5 (16,445 °C en °C).
     assert sent(vtherm) == 61.5
-    attrs = sensor_state(hass, vtherm).attributes
+    # Le capteur donne la consigne envoyée, dans l'unité de HA (pas « °C »).
+    state = sensor_state(hass, vtherm)
+    assert state.state == "61.5" and state.attributes["unit_of_measurement"] == "°F"
+    attrs = state.attributes
     assert attrs["gap"] == pytest.approx(17.1)
     assert attrs["curve_offset"] == pytest.approx(1.899, abs=1e-3)
     assert attrs["unrounded_setpoint"] == pytest.approx(61.601, abs=1e-3)
