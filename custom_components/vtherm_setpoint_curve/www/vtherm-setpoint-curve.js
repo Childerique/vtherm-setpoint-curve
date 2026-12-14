@@ -8,8 +8,8 @@
  *   This product includes software developed by Remi BONNET
  *   (https://github.com/bontiv/vtherm_dashboard), including the SDK @vtherm/dashboard-sdk.
  */
-const Ee = ["top_tab", "tab_page", "global_page", "global_widget", "general_config", "thermostat_config", "thermostat_widget"], Ft = [1, 2, 3, "full"], Rt = [1, 2, 3];
-class It extends Error {
+const ke = ["top_tab", "tab_page", "global_page", "global_widget", "general_config", "thermostat_config", "thermostat_widget"], Nt = [1, 2, 3, "full"], Ft = [1, 2, 3];
+class Rt extends Error {
   /** The problems of the definition. */
   issues;
   /**
@@ -21,7 +21,7 @@ ${e.map((t) => `  ${t.path}: ${t.message}`).join(`
 `)}`), this.name = "UiPluginValidationError", this.issues = e;
   }
 }
-const Ut = ["top_tab", "tab_page", "global_page", "general_config", "thermostat_config"], qt = ["tab_page", "global_page", "global_widget", "general_config", "thermostat_config", "thermostat_widget"], le = ["first", "last", "before", "after", "replace", "remove"], zt = ["order", "priority", "position", "weight"];
+const It = ["top_tab", "tab_page", "global_page", "general_config", "thermostat_config"], Ut = ["tab_page", "global_page", "global_widget", "general_config", "thermostat_config", "thermostat_widget"], le = ["first", "last", "before", "after", "replace", "remove"], qt = ["order", "priority", "position", "weight"];
 function S(o) {
   return typeof o == "object" && o !== null && !Array.isArray(o);
 }
@@ -31,7 +31,7 @@ function A(o) {
 function $(o) {
   return typeof o == "string" ? JSON.stringify(o) : String(o);
 }
-function Dt(o, e, t) {
+function zt(o, e, t) {
   if (!S(o))
     return t.push({ path: e, message: "The placement must be an object with one form: first, last, before, after, replace or remove" }), !1;
   const r = Object.keys(o), i = r.filter((l) => !le.includes(l));
@@ -43,17 +43,17 @@ function Dt(o, e, t) {
   const s = n[0], c = o[s];
   return (s === "first" || s === "last") && c !== !0 ? (t.push({ path: `${e}.${s}`, message: `The value of '${s}' must be true, got ${$(c)}` }), !1) : s !== "first" && s !== "last" && !A(c) ? (t.push({ path: `${e}.${s}`, message: `The value of '${s}' must be the identifier of a contribution, got ${$(c)}` }), !1) : i.length === 0;
 }
-function Te(o, e, t, r) {
+function Ee(o, e, t, r) {
   e in o && !A(o[e]) && r.push({ path: `${t}.${e}`, message: `'${e}' must be a non-empty string, got ${$(o[e])}` });
 }
 function ce(o, e, t, r, i) {
   A(o[e]) || r.push({ path: `${t}.${e}`, message: `'${e}' is required: ${i}` });
 }
 const ee = ["general_config", "thermostat_config"];
-function Ht(o, e, t, r) {
+function Dt(o, e, t, r) {
   ee.includes(o) ? e !== "component" && e !== "dashboard" && r.push({ path: t, message: `'save_actions' must be "component" or "dashboard", got ${$(e)}` }) : r.push({ path: t, message: `'save_actions' is only accepted by the contributions of ${ee.join(" and ")}` });
 }
-function ke(o, e, t, r, i) {
+function Te(o, e, t, r, i) {
   ee.includes(o) ? i !== void 0 && r.push({ path: `${t}.${e}`, message: i }) : r.push({ path: `${t}.${e}`, message: `'${e}' is only accepted by the contributions of ${ee.join(" and ")}` });
 }
 const Me = ["global_widget", "thermostat_widget"], Pe = ["columns", "rows"];
@@ -68,21 +68,21 @@ function jt(o, e, t, r) {
   }
   for (const i of Object.keys(e).filter((n) => !Pe.includes(n)))
     r.push({ path: `${t}.${i}`, message: `Unknown key '${i}' of 'size', expected ${Pe.join(" or ")}` });
-  "columns" in e && !Ft.includes(e.columns) && r.push({ path: `${t}.columns`, message: `'columns' must be 1, 2, 3 or "full", got ${$(e.columns)}` }), "rows" in e && !Rt.includes(e.rows) && r.push({ path: `${t}.rows`, message: `'rows' must be 1, 2 or 3, got ${$(e.rows)}` });
+  "columns" in e && !Nt.includes(e.columns) && r.push({ path: `${t}.columns`, message: `'columns' must be 1, 2, 3 or "full", got ${$(e.columns)}` }), "rows" in e && !Ft.includes(e.rows) && r.push({ path: `${t}.rows`, message: `'rows' must be 1, 2 or 3, got ${$(e.rows)}` });
 }
-function Vt(o, e, t, r, i) {
+function Ht(o, e, t, r, i) {
   if (!S(t)) {
     i.push({ path: r, message: "A contribution must be an object" });
     return;
   }
   const n = `${o}.`, s = t.id;
   A(s) ? (!s.startsWith(n) || s.length === n.length) && i.push({ path: `${r}.id`, message: `The identifier ${$(s)} must start with the identifier of the plugin and a dot, followed by a name (${n}<name>)` }) : i.push({ path: `${r}.id`, message: "'id' is required and must be a non-empty string" });
-  for (const l of zt)
+  for (const l of qt)
     l in t && i.push({ path: `${r}.${l}`, message: "A numeric order is not supported, declare the position with 'placement'" });
   let c = !1;
-  return "placement" in t && (Dt(t.placement, `${r}.placement`, i), c = S(t.placement) && "remove" in t.placement), "on_missing" in t && t.on_missing !== "last" && t.on_missing !== "skip" && i.push({ path: `${r}.on_missing`, message: `'on_missing' must be "last" or "skip", got ${$(t.on_missing)}` }), "visible" in t && typeof t.visible != "function" && i.push({ path: `${r}.visible`, message: "'visible' must be a function" }), c || (Ut.includes(e) && ce(t, "title", r, i, "the key of the title in the translation catalog of the plugin"), qt.includes(e) && ce(t, "component", r, i, "the tag name of the custom element"), e === "tab_page" && ce(t, "tab", r, i, "the identifier of the top tab where the entry is shown"), e === "top_tab" && "zone" in t && t.zone !== "start" && t.zone !== "end" && i.push({ path: `${r}.zone`, message: `'zone' must be "start" or "end", got ${$(t.zone)}` }), "save_actions" in t && Ht(e, t.save_actions, `${r}.save_actions`, i), "status" in t && ke(e, "status", r, i, typeof t.status == "function" ? void 0 : "'status' must be a function"), "feature" in t && ke(e, "feature", r, i, A(t.feature) ? void 0 : "'feature' must be a non-empty string: the key of the value that turns the feature on"), "size" in t && jt(e, t.size, `${r}.size`, i), Te(t, "icon", r, i), Te(t, "group", r, i)), A(s) ? s : void 0;
+  return "placement" in t && (zt(t.placement, `${r}.placement`, i), c = S(t.placement) && "remove" in t.placement), "on_missing" in t && t.on_missing !== "last" && t.on_missing !== "skip" && i.push({ path: `${r}.on_missing`, message: `'on_missing' must be "last" or "skip", got ${$(t.on_missing)}` }), "visible" in t && typeof t.visible != "function" && i.push({ path: `${r}.visible`, message: "'visible' must be a function" }), c || (It.includes(e) && ce(t, "title", r, i, "the key of the title in the translation catalog of the plugin"), Ut.includes(e) && ce(t, "component", r, i, "the tag name of the custom element"), e === "tab_page" && ce(t, "tab", r, i, "the identifier of the top tab where the entry is shown"), e === "top_tab" && "zone" in t && t.zone !== "start" && t.zone !== "end" && i.push({ path: `${r}.zone`, message: `'zone' must be "start" or "end", got ${$(t.zone)}` }), "save_actions" in t && Dt(e, t.save_actions, `${r}.save_actions`, i), "status" in t && Te(e, "status", r, i, typeof t.status == "function" ? void 0 : "'status' must be a function"), "feature" in t && Te(e, "feature", r, i, A(t.feature) ? void 0 : "'feature' must be a non-empty string: the key of the value that turns the feature on"), "size" in t && jt(e, t.size, `${r}.size`, i), Ee(t, "icon", r, i), Ee(t, "group", r, i)), A(s) ? s : void 0;
 }
-function Wt(o) {
+function Vt(o) {
   const e = [];
   if (!S(o))
     return [{ path: "definition", message: "The definition must be an object with an 'id' and 'contributions'" }];
@@ -94,8 +94,8 @@ function Wt(o) {
   if (!S(i))
     return e.push({ path: "contributions", message: "'contributions' is required and must be an object with the contributions by hook" }), e;
   for (const [n, s] of Object.entries(i)) {
-    if (!Ee.includes(n)) {
-      e.push({ path: `contributions.${n}`, message: `Unknown hook '${n}', expected one of ${Ee.join(", ")}` });
+    if (!ke.includes(n)) {
+      e.push({ path: `contributions.${n}`, message: `Unknown hook '${n}', expected one of ${ke.join(", ")}` });
       continue;
     }
     if (!Array.isArray(s)) {
@@ -104,7 +104,7 @@ function Wt(o) {
     }
     const c = /* @__PURE__ */ new Map();
     s.forEach((l, d) => {
-      const h = `contributions.${n}[${d}]`, f = Vt(A(t) ? t : "", n, l, h, e);
+      const h = `contributions.${n}[${d}]`, f = Ht(A(t) ? t : "", n, l, h, e);
       if (f !== void 0) {
         const m = c.get(f);
         m !== void 0 ? e.push({ path: `${h}.id`, message: `The identifier ${$(f)} is already used by contributions.${n}[${m}]` }) : c.set(f, d);
@@ -113,25 +113,25 @@ function Wt(o) {
   }
   return e;
 }
-function Kt(o) {
-  const e = Wt(o);
+function Wt(o) {
+  const e = Vt(o);
   if (e.length > 0)
-    throw new It(e);
+    throw new Rt(e);
 }
-class Gt extends Error {
+class Kt extends Error {
   constructor() {
     super("The Versatile Thermostat dashboard was not found in this page: window.VThermUiPluginRegistry is missing. A plugin module must be loaded by the dashboard."), this.name = "DashboardNotFoundError";
   }
 }
-const Bt = "VThermUiPluginRegistry";
-function Yt() {
-  const o = globalThis[Bt];
+const Gt = "VThermUiPluginRegistry";
+function Bt() {
+  const o = globalThis[Gt];
   if (o === void 0)
-    throw new Gt();
+    throw new Kt();
   return o;
 }
-function Jt(o) {
-  Kt(o), Yt().register(o);
+function Yt(o) {
+  Wt(o), Bt().register(o);
 }
 function he(o) {
   return o.trim().toLowerCase().replace(/_/g, "-");
@@ -140,21 +140,21 @@ function Oe(o) {
   const e = he(o), t = e.split("-")[0] ?? e;
   return [...new Set([e, t, "en"].filter((r) => r !== ""))];
 }
-function Xt(o) {
+function Jt(o) {
   return typeof o == "function";
 }
-function Zt(o) {
+function Xt(o) {
   const e = Object.keys(o), t = o.default, r = Object.prototype.toString.call(o) === "[object Module]" && "default" in o, i = e.length === 1 && e[0] === "default" && typeof t == "object" && t !== null && typeof t.other != "string";
   return r || i ? t : o;
 }
-function Qt(o, e, t) {
+function Zt(o, e, t) {
   const r = new Intl.PluralRules(e).select(t);
   return o[r] ?? o.other;
 }
-function er(o, e = {}) {
+function Qt(o, e = {}) {
   const t = /* @__PURE__ */ new Map([["en", o]]), r = /* @__PURE__ */ new Map();
   for (const [d, h] of Object.entries(e))
-    Xt(h) ? r.set(he(d), h) : t.set(he(d), h);
+    Jt(h) ? r.set(he(d), h) : t.set(he(d), h);
   const i = [], n = /* @__PURE__ */ new Set();
   let s = "en";
   const c = (d) => {
@@ -172,7 +172,7 @@ function er(o, e = {}) {
         g = v;
       else {
         const y = f.count;
-        typeof y != "number" && c({ code: "missing_param", language: d, key: h, detail: "count" }), g = Qt(v, _, typeof y == "number" ? y : Number.NaN);
+        typeof y != "number" && c({ code: "missing_param", language: d, key: h, detail: "count" }), g = Zt(v, _, typeof y == "number" ? y : Number.NaN);
       }
       return g.replace(/\{(\w+)\}/g, (y, Se) => {
         const Ae = f[Se];
@@ -192,7 +192,7 @@ function er(o, e = {}) {
       s = d, await Promise.all(Oe(d).filter((h) => r.has(h) && !t.has(h)).map(async (h) => {
         try {
           const f = await r.get(h)();
-          t.set(h, Zt(f));
+          t.set(h, Xt(f));
         } catch (f) {
           r.delete(h), c({ code: "load_failed", language: h, key: "", detail: f instanceof Error ? f.message : String(f) });
         }
@@ -206,12 +206,12 @@ function er(o, e = {}) {
 }
 const Le = {
   features: "core:features"
-}, tr = "versatile_thermostat", Ne = Object.freeze({ deviceId: void 0, entities: Object.freeze([]), climate: void 0, byKey: Object.freeze({}) });
-function rr(o, e) {
+}, er = "versatile_thermostat", Ne = Object.freeze({ deviceId: void 0, entities: Object.freeze([]), climate: void 0, byKey: Object.freeze({}) });
+function tr(o, e) {
   const t = o.devices, r = o.entities;
   if (t === void 0 || r === void 0 || typeof e != "string" || e === "")
     return Ne;
-  const i = Object.values(t).find((l) => (l.identifiers ?? []).some((d) => d[0] === tr && d[1] === e));
+  const i = Object.values(t).find((l) => (l.identifiers ?? []).some((d) => d[0] === er && d[1] === e));
   if (i === void 0)
     return Ne;
   const n = [], s = {};
@@ -224,12 +224,12 @@ function rr(o, e) {
   }
   return { deviceId: i.id, entities: n, climate: c, byKey: s };
 }
-const or = ["sensor", "binary_sensor"];
+const rr = ["sensor", "binary_sensor"];
 function Fe(o) {
   const e = o.domains ?? [], t = o.device_classes ?? [];
   if (t.length === 0)
     return e.length === 0 ? void 0 : [{ domain: [...e] }];
-  const r = o.device_class_domains ?? or, i = e.length === 0 ? [...r] : e.filter((s) => r.includes(s)), n = e.filter((s) => !r.includes(s));
+  const r = o.device_class_domains ?? rr, i = e.length === 0 ? [...r] : e.filter((s) => r.includes(s)), n = e.filter((s) => !r.includes(s));
   return [
     ...i.length === 0 ? [] : [{ domain: i, device_class: [...t] }],
     ...n.length === 0 ? [] : [{ domain: n }]
@@ -271,17 +271,17 @@ function ve(o) {
       return { template: {} };
   }
 }
-const ir = "vtherm_setpoint_curve/get", nr = "vtherm_setpoint_curve/preview", sr = "vtherm_setpoint_curve/save", Z = "central", D = "vtherm_setpoint_curve", Re = ["logistic", "line", "formula"];
-function ar(o) {
-  return o.callWS({ type: ir });
+const or = "vtherm_setpoint_curve/get", ir = "vtherm_setpoint_curve/preview", nr = "vtherm_setpoint_curve/save", Z = "central", D = "vtherm_setpoint_curve", Re = ["logistic", "line", "formula"];
+function sr(o) {
+  return o.callWS({ type: or });
 }
-function dt(o, e, t) {
+function ct(o, e, t) {
+  return o.callWS({ type: ir, target: e, changes: t });
+}
+function ar(o, e, t) {
   return o.callWS({ type: nr, target: e, changes: t });
 }
-function lr(o, e, t) {
-  return o.callWS({ type: sr, target: e, changes: t });
-}
-function ut(o) {
+function dt(o) {
   return "points" in o && Array.isArray(o.points);
 }
 function de(o) {
@@ -295,7 +295,7 @@ function de(o) {
   return "connection";
 }
 const Q = globalThis, be = Q.ShadowRoot && (Q.ShadyCSS === void 0 || Q.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, ye = /* @__PURE__ */ Symbol(), Ie = /* @__PURE__ */ new WeakMap();
-let ht = class {
+let ut = class {
   constructor(e, t, r) {
     if (this._$cssResult$ = !0, r !== ye) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = e, this.t = t;
@@ -313,14 +313,14 @@ let ht = class {
     return this.cssText;
   }
 };
-const cr = (o) => new ht(typeof o == "string" ? o : o + "", void 0, ye), ie = (o, ...e) => {
+const lr = (o) => new ut(typeof o == "string" ? o : o + "", void 0, ye), ie = (o, ...e) => {
   const t = o.length === 1 ? o[0] : e.reduce((r, i, n) => r + ((s) => {
     if (s._$cssResult$ === !0) return s.cssText;
     if (typeof s == "number") return s;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + s + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
   })(i) + o[n + 1], o[0]);
-  return new ht(t, o, ye);
-}, dr = (o, e) => {
+  return new ut(t, o, ye);
+}, cr = (o, e) => {
   if (be) o.adoptedStyleSheets = e.map((t) => t instanceof CSSStyleSheet ? t : t.styleSheet);
   else for (const t of e) {
     const r = document.createElement("style"), i = Q.litNonce;
@@ -329,12 +329,12 @@ const cr = (o) => new ht(typeof o == "string" ? o : o + "", void 0, ye), ie = (o
 }, Ue = be ? (o) => o : (o) => o instanceof CSSStyleSheet ? ((e) => {
   let t = "";
   for (const r of e.cssRules) t += r.cssText;
-  return cr(t);
+  return lr(t);
 })(o) : o;
-const { is: ur, defineProperty: hr, getOwnPropertyDescriptor: pr, getOwnPropertyNames: fr, getOwnPropertySymbols: mr, getPrototypeOf: gr } = Object, ne = globalThis, qe = ne.trustedTypes, _r = qe ? qe.emptyScript : "", vr = ne.reactiveElementPolyfillSupport, H = (o, e) => o, pe = { toAttribute(o, e) {
+const { is: dr, defineProperty: ur, getOwnPropertyDescriptor: hr, getOwnPropertyNames: pr, getOwnPropertySymbols: fr, getPrototypeOf: mr } = Object, ne = globalThis, qe = ne.trustedTypes, gr = qe ? qe.emptyScript : "", _r = ne.reactiveElementPolyfillSupport, j = (o, e) => o, pe = { toAttribute(o, e) {
   switch (e) {
     case Boolean:
-      o = o ? _r : null;
+      o = o ? gr : null;
       break;
     case Object:
     case Array:
@@ -359,7 +359,7 @@ const { is: ur, defineProperty: hr, getOwnPropertyDescriptor: pr, getOwnProperty
       }
   }
   return t;
-} }, pt = (o, e) => !ur(o, e), ze = { attribute: !0, type: String, converter: pe, reflect: !1, useDefault: !1, hasChanged: pt };
+} }, ht = (o, e) => !dr(o, e), ze = { attribute: !0, type: String, converter: pe, reflect: !1, useDefault: !1, hasChanged: ht };
 Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), ne.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
 let F = class extends HTMLElement {
   static addInitializer(e) {
@@ -371,11 +371,11 @@ let F = class extends HTMLElement {
   static createProperty(e, t = ze) {
     if (t.state && (t.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(e) && ((t = Object.create(t)).wrapped = !0), this.elementProperties.set(e, t), !t.noAccessor) {
       const r = /* @__PURE__ */ Symbol(), i = this.getPropertyDescriptor(e, r, t);
-      i !== void 0 && hr(this.prototype, e, i);
+      i !== void 0 && ur(this.prototype, e, i);
     }
   }
   static getPropertyDescriptor(e, t, r) {
-    const { get: i, set: n } = pr(this.prototype, e) ?? { get() {
+    const { get: i, set: n } = hr(this.prototype, e) ?? { get() {
       return this[t];
     }, set(s) {
       this[t] = s;
@@ -389,14 +389,14 @@ let F = class extends HTMLElement {
     return this.elementProperties.get(e) ?? ze;
   }
   static _$Ei() {
-    if (this.hasOwnProperty(H("elementProperties"))) return;
-    const e = gr(this);
+    if (this.hasOwnProperty(j("elementProperties"))) return;
+    const e = mr(this);
     e.finalize(), e.l !== void 0 && (this.l = [...e.l]), this.elementProperties = new Map(e.elementProperties);
   }
   static finalize() {
-    if (this.hasOwnProperty(H("finalized"))) return;
-    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(H("properties"))) {
-      const t = this.properties, r = [...fr(t), ...mr(t)];
+    if (this.hasOwnProperty(j("finalized"))) return;
+    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(j("properties"))) {
+      const t = this.properties, r = [...pr(t), ...fr(t)];
       for (const i of r) this.createProperty(i, t[i]);
     }
     const e = this[Symbol.metadata];
@@ -442,7 +442,7 @@ let F = class extends HTMLElement {
   }
   createRenderRoot() {
     const e = this.shadowRoot ?? this.attachShadow(this.constructor.shadowRootOptions);
-    return dr(e, this.constructor.elementStyles), e;
+    return cr(e, this.constructor.elementStyles), e;
   }
   connectedCallback() {
     this.renderRoot ??= this.createRenderRoot(), this.enableUpdating(!0), this._$EO?.forEach((e) => e.hostConnected?.());
@@ -474,7 +474,7 @@ let F = class extends HTMLElement {
   requestUpdate(e, t, r, i = !1, n) {
     if (e !== void 0) {
       const s = this.constructor;
-      if (i === !1 && (n = this[e]), r ??= s.getPropertyOptions(e), !((r.hasChanged ?? pt)(n, t) || r.useDefault && r.reflect && n === this._$Ej?.get(e) && !this.hasAttribute(s._$Eu(e, r)))) return;
+      if (i === !1 && (n = this[e]), r ??= s.getPropertyOptions(e), !((r.hasChanged ?? ht)(n, t) || r.useDefault && r.reflect && n === this._$Ej?.get(e) && !this.hasAttribute(s._$Eu(e, r)))) return;
       this.C(e, t, r);
     }
     this.isUpdatePending === !1 && (this._$ES = this._$EP());
@@ -542,43 +542,43 @@ let F = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-F.elementStyles = [], F.shadowRootOptions = { mode: "open" }, F[H("elementProperties")] = /* @__PURE__ */ new Map(), F[H("finalized")] = /* @__PURE__ */ new Map(), vr?.({ ReactiveElement: F }), (ne.reactiveElementVersions ??= []).push("2.1.2");
-const $e = globalThis, De = (o) => o, te = $e.trustedTypes, He = te ? te.createPolicy("lit-html", { createHTML: (o) => o }) : void 0, ft = "$lit$", C = `lit$${Math.random().toFixed(9).slice(2)}$`, mt = "?" + C, br = `<${mt}>`, L = document, V = () => L.createComment(""), W = (o) => o === null || typeof o != "object" && typeof o != "function", xe = Array.isArray, yr = (o) => xe(o) || typeof o?.[Symbol.iterator] == "function", ue = `[ 	
-\f\r]`, z = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, je = /-->/g, Ve = />/g, T = RegExp(`>|${ue}(?:([^\\s"'>=/]+)(${ue}*=${ue}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), We = /'/g, Ke = /"/g, gt = /^(?:script|style|textarea|title)$/i, _t = (o) => (e, ...t) => ({ _$litType$: o, strings: e, values: t }), u = _t(1), b = _t(2), I = /* @__PURE__ */ Symbol.for("lit-noChange"), p = /* @__PURE__ */ Symbol.for("lit-nothing"), Ge = /* @__PURE__ */ new WeakMap(), P = L.createTreeWalker(L, 129);
-function vt(o, e) {
+F.elementStyles = [], F.shadowRootOptions = { mode: "open" }, F[j("elementProperties")] = /* @__PURE__ */ new Map(), F[j("finalized")] = /* @__PURE__ */ new Map(), _r?.({ ReactiveElement: F }), (ne.reactiveElementVersions ??= []).push("2.1.2");
+const $e = globalThis, De = (o) => o, te = $e.trustedTypes, je = te ? te.createPolicy("lit-html", { createHTML: (o) => o }) : void 0, pt = "$lit$", C = `lit$${Math.random().toFixed(9).slice(2)}$`, ft = "?" + C, vr = `<${ft}>`, L = document, V = () => L.createComment(""), W = (o) => o === null || typeof o != "object" && typeof o != "function", xe = Array.isArray, br = (o) => xe(o) || typeof o?.[Symbol.iterator] == "function", ue = `[ 	
+\f\r]`, z = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, He = /-->/g, Ve = />/g, E = RegExp(`>|${ue}(?:([^\\s"'>=/]+)(${ue}*=${ue}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), We = /'/g, Ke = /"/g, mt = /^(?:script|style|textarea|title)$/i, gt = (o) => (e, ...t) => ({ _$litType$: o, strings: e, values: t }), u = gt(1), b = gt(2), I = /* @__PURE__ */ Symbol.for("lit-noChange"), p = /* @__PURE__ */ Symbol.for("lit-nothing"), Ge = /* @__PURE__ */ new WeakMap(), P = L.createTreeWalker(L, 129);
+function _t(o, e) {
   if (!xe(o) || !o.hasOwnProperty("raw")) throw Error("invalid template strings array");
-  return He !== void 0 ? He.createHTML(e) : e;
+  return je !== void 0 ? je.createHTML(e) : e;
 }
-const $r = (o, e) => {
+const yr = (o, e) => {
   const t = o.length - 1, r = [];
   let i, n = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", s = z;
   for (let c = 0; c < t; c++) {
     const l = o[c];
     let d, h, f = -1, m = 0;
-    for (; m < l.length && (s.lastIndex = m, h = s.exec(l), h !== null); ) m = s.lastIndex, s === z ? h[1] === "!--" ? s = je : h[1] !== void 0 ? s = Ve : h[2] !== void 0 ? (gt.test(h[2]) && (i = RegExp("</" + h[2], "g")), s = T) : h[3] !== void 0 && (s = T) : s === T ? h[0] === ">" ? (s = i ?? z, f = -1) : h[1] === void 0 ? f = -2 : (f = s.lastIndex - h[2].length, d = h[1], s = h[3] === void 0 ? T : h[3] === '"' ? Ke : We) : s === Ke || s === We ? s = T : s === je || s === Ve ? s = z : (s = T, i = void 0);
-    const _ = s === T && o[c + 1].startsWith("/>") ? " " : "";
-    n += s === z ? l + br : f >= 0 ? (r.push(d), l.slice(0, f) + ft + l.slice(f) + C + _) : l + C + (f === -2 ? c : _);
+    for (; m < l.length && (s.lastIndex = m, h = s.exec(l), h !== null); ) m = s.lastIndex, s === z ? h[1] === "!--" ? s = He : h[1] !== void 0 ? s = Ve : h[2] !== void 0 ? (mt.test(h[2]) && (i = RegExp("</" + h[2], "g")), s = E) : h[3] !== void 0 && (s = E) : s === E ? h[0] === ">" ? (s = i ?? z, f = -1) : h[1] === void 0 ? f = -2 : (f = s.lastIndex - h[2].length, d = h[1], s = h[3] === void 0 ? E : h[3] === '"' ? Ke : We) : s === Ke || s === We ? s = E : s === He || s === Ve ? s = z : (s = E, i = void 0);
+    const _ = s === E && o[c + 1].startsWith("/>") ? " " : "";
+    n += s === z ? l + vr : f >= 0 ? (r.push(d), l.slice(0, f) + pt + l.slice(f) + C + _) : l + C + (f === -2 ? c : _);
   }
-  return [vt(o, n + (o[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), r];
+  return [_t(o, n + (o[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), r];
 };
 class K {
   constructor({ strings: e, _$litType$: t }, r) {
     let i;
     this.parts = [];
     let n = 0, s = 0;
-    const c = e.length - 1, l = this.parts, [d, h] = $r(e, t);
+    const c = e.length - 1, l = this.parts, [d, h] = yr(e, t);
     if (this.el = K.createElement(d, r), P.currentNode = this.el.content, t === 2 || t === 3) {
       const f = this.el.content.firstChild;
       f.replaceWith(...f.childNodes);
     }
     for (; (i = P.nextNode()) !== null && l.length < c; ) {
       if (i.nodeType === 1) {
-        if (i.hasAttributes()) for (const f of i.getAttributeNames()) if (f.endsWith(ft)) {
+        if (i.hasAttributes()) for (const f of i.getAttributeNames()) if (f.endsWith(pt)) {
           const m = h[s++], _ = i.getAttribute(f).split(C), v = /([.?@])?(.*)/.exec(m);
-          l.push({ type: 1, index: n, name: v[2], strings: _, ctor: v[1] === "." ? wr : v[1] === "?" ? Cr : v[1] === "@" ? Sr : se }), i.removeAttribute(f);
+          l.push({ type: 1, index: n, name: v[2], strings: _, ctor: v[1] === "." ? xr : v[1] === "?" ? wr : v[1] === "@" ? Cr : se }), i.removeAttribute(f);
         } else f.startsWith(C) && (l.push({ type: 6, index: n }), i.removeAttribute(f));
-        if (gt.test(i.tagName)) {
+        if (mt.test(i.tagName)) {
           const f = i.textContent.split(C), m = f.length - 1;
           if (m > 0) {
             i.textContent = te ? te.emptyScript : "";
@@ -586,7 +586,7 @@ class K {
             i.append(f[m], V());
           }
         }
-      } else if (i.nodeType === 8) if (i.data === mt) l.push({ type: 2, index: n });
+      } else if (i.nodeType === 8) if (i.data === ft) l.push({ type: 2, index: n });
       else {
         let f = -1;
         for (; (f = i.data.indexOf(C, f + 1)) !== -1; ) l.push({ type: 7, index: n }), f += C.length - 1;
@@ -605,7 +605,7 @@ function U(o, e, t = o, r) {
   const n = W(e) ? void 0 : e._$litDirective$;
   return i?.constructor !== n && (i?._$AO?.(!1), n === void 0 ? i = void 0 : (i = new n(o), i._$AT(o, t, r)), r !== void 0 ? (t._$Co ??= [])[r] = i : t._$Cl = i), i !== void 0 && (e = U(o, i._$AS(o, e.values), i, r)), e;
 }
-class xr {
+class $r {
   constructor(e, t) {
     this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
   }
@@ -622,7 +622,7 @@ class xr {
     for (; l !== void 0; ) {
       if (s === l.index) {
         let d;
-        l.type === 2 ? d = new G(n, n.nextSibling, this, e) : l.type === 1 ? d = new l.ctor(n, l.name, l.strings, this, e) : l.type === 6 && (d = new Ar(n, this, e)), this._$AV.push(d), l = r[++c];
+        l.type === 2 ? d = new G(n, n.nextSibling, this, e) : l.type === 1 ? d = new l.ctor(n, l.name, l.strings, this, e) : l.type === 6 && (d = new Sr(n, this, e)), this._$AV.push(d), l = r[++c];
       }
       s !== l?.index && (n = P.nextNode(), s++);
     }
@@ -652,7 +652,7 @@ class G {
     return this._$AB;
   }
   _$AI(e, t = this) {
-    e = U(this, e, t), W(e) ? e === p || e == null || e === "" ? (this._$AH !== p && this._$AR(), this._$AH = p) : e !== this._$AH && e !== I && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : yr(e) ? this.k(e) : this._(e);
+    e = U(this, e, t), W(e) ? e === p || e == null || e === "" ? (this._$AH !== p && this._$AR(), this._$AH = p) : e !== this._$AH && e !== I && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : br(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -664,10 +664,10 @@ class G {
     this._$AH !== p && W(this._$AH) ? this._$AA.nextSibling.data = e : this.T(L.createTextNode(e)), this._$AH = e;
   }
   $(e) {
-    const { values: t, _$litType$: r } = e, i = typeof r == "number" ? this._$AC(e) : (r.el === void 0 && (r.el = K.createElement(vt(r.h, r.h[0]), this.options)), r);
+    const { values: t, _$litType$: r } = e, i = typeof r == "number" ? this._$AC(e) : (r.el === void 0 && (r.el = K.createElement(_t(r.h, r.h[0]), this.options)), r);
     if (this._$AH?._$AD === i) this._$AH.p(t);
     else {
-      const n = new xr(i, this), s = n.u(this.options);
+      const n = new $r(i, this), s = n.u(this.options);
       n.p(t), this.T(s), this._$AH = n;
     }
   }
@@ -717,7 +717,7 @@ class se {
     e === p ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class wr extends se {
+class xr extends se {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -725,7 +725,7 @@ class wr extends se {
     this.element[this.name] = e === p ? void 0 : e;
   }
 }
-class Cr extends se {
+class wr extends se {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -733,7 +733,7 @@ class Cr extends se {
     this.element.toggleAttribute(this.name, !!e && e !== p);
   }
 }
-class Sr extends se {
+class Cr extends se {
   constructor(e, t, r, i, n) {
     super(e, t, r, i, n), this.type = 5;
   }
@@ -746,7 +746,7 @@ class Sr extends se {
     typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
   }
 }
-class Ar {
+class Sr {
   constructor(e, t, r) {
     this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = r;
   }
@@ -757,9 +757,9 @@ class Ar {
     U(this, e);
   }
 }
-const Er = $e.litHtmlPolyfillSupport;
-Er?.(K, G), ($e.litHtmlVersions ??= []).push("3.3.3");
-const Tr = (o, e, t) => {
+const Ar = $e.litHtmlPolyfillSupport;
+Ar?.(K, G), ($e.litHtmlVersions ??= []).push("3.3.3");
+const kr = (o, e, t) => {
   const r = t?.renderBefore ?? e;
   let i = r._$litPart$;
   if (i === void 0) {
@@ -779,7 +779,7 @@ class O extends F {
   }
   update(e) {
     const t = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = Tr(t, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = kr(t, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -792,8 +792,8 @@ class O extends F {
   }
 }
 O._$litElement$ = !0, O.finalized = !0, we.litElementHydrateSupport?.({ LitElement: O });
-const kr = we.litElementPolyfillSupport;
-kr?.({ LitElement: O });
+const Er = we.litElementPolyfillSupport;
+Er?.({ LitElement: O });
 (we.litElementVersions ??= []).push("4.2.2");
 const Ce = {
   // Entrées du menu et titres
@@ -1023,7 +1023,7 @@ const Ce = {
   "widget.detail": "Gap {gap} °C · shift {offset} °C",
   "widget.central": "Central settings",
   "widget.own": "Own settings"
-}, Mr = {
+}, Tr = {
   "contribution.title": "Courbe de consigne",
   "central.title": "Courbe de consigne – réglages centraux",
   "central.intro": "Décale la consigne envoyée au climatiseur selon l'écart entre la consigne et la température extérieure. Ces réglages s'appliquent à tous les thermostats qui suivent les réglages centraux.",
@@ -1236,9 +1236,9 @@ const Ce = {
   "widget.detail": "Écart {gap} °C · décalage {offset} °C",
   "widget.central": "Réglages centraux",
   "widget.own": "Réglages propres"
-}, bt = er(Ce, { fr: Mr });
+}, vt = Qt(Ce, { fr: Tr });
 let re = "°C";
-const Pr = /* @__PURE__ */ new Set([
+const Mr = /* @__PURE__ */ new Set([
   "help.variable",
   "help.indoor_variable",
   "help.fahrenheit",
@@ -1254,23 +1254,23 @@ const Pr = /* @__PURE__ */ new Set([
   "example.sigmoid",
   "example.steps"
 ]);
-function yt(o) {
+function bt(o) {
   re = o?.config?.unit_system?.temperature === "°F" ? "°F" : "°C";
 }
-function j() {
+function H() {
   return re;
 }
 function a(o, e) {
-  const t = bt.t(o, e);
-  return re === "°C" || Pr.has(o) ? t : t.replaceAll("°C", re);
+  const t = vt.t(o, e);
+  return re === "°C" || Mr.has(o) ? t : t.replaceAll("°C", re);
 }
-function Or(o) {
+function Pr(o) {
   return o in Ce ? o : void 0;
 }
 function x(o, e) {
   return o in Ce ? o : e;
 }
-const Lr = [
+const Or = [
   "curve_type",
   "gap_1",
   "offset_1",
@@ -1286,23 +1286,23 @@ const Lr = [
   "factor_max",
   "indoor_formula"
 ];
-function $t(o, e, t) {
+function yt(o, e, t) {
   return t !== void 0 && o.use_central === !0 && e.use_central === !1 ? { ...t, enabled: o.enabled, use_central: !1 } : o;
 }
-function Nr(o, e, t) {
-  return { ...$t(o, e, t), ...e };
+function Lr(o, e, t) {
+  return { ...yt(o, e, t), ...e };
 }
-function Fr(o, e, t, r) {
+function Nr(o, e, t, r) {
   const i = { ...e, ...t };
-  if (xt(o, i))
-    for (const s of Lr)
+  if ($t(o, i))
+    for (const s of Or)
       delete i[s];
-  const n = $t(o, i, r);
+  const n = yt(o, i, r);
   for (const [s, c] of Object.entries(i))
     s !== "use_central" && n[s] === c && delete i[s];
   return i.use_central === o.use_central && delete i.use_central, i;
 }
-function xt(o, e) {
+function $t(o, e) {
   return (e.use_central ?? o.use_central) === !0;
 }
 function B(o, e, t = 2) {
@@ -1320,28 +1320,28 @@ function Be(o, e) {
   const t = Math.max(0, Math.ceil(-Math.log10(e)) + 1);
   return Number((Math.round(o / e) * e).toFixed(t));
 }
-function Rr(o, e) {
+function Fr(o, e) {
   const t = {};
   for (const [r, i] of Object.entries(o))
     typeof i == "number" ? t[r] = r === "position" ? i : B(i, e) : typeof i == "string" && (t[r] = i);
   return t;
 }
 function Ye(o, e) {
-  const t = Rr(o.details, e);
-  return o.code.startsWith("curve_formula_") ? wt(o.code.slice(14), t) : a(x(`error.${o.code}`, "error.unknown"), t);
+  const t = Fr(o.details, e);
+  return o.code.startsWith("curve_formula_") ? xt(o.code.slice(14), t) : a(x(`error.${o.code}`, "error.unknown"), t);
 }
-function wt(o, e) {
+function xt(o, e) {
   const t = { position: "?", text: "", ...e };
   return a(x(`error.formula.${o}`, "error.formula.unknown"), t);
 }
 function Je(o, e, t = !1) {
-  const r = wt(o.code, { position: o.position ?? "?", text: o.text ?? "" });
+  const r = xt(o.code, { position: o.position ?? "?", text: o.text ?? "" });
   return o.gap === null ? a("warning.formula_invalid", { reason: r }) : a(t ? "warning.indoor_formula" : "warning.formula", { gap: B(o.gap, e), reason: r });
 }
-function Ir(o) {
+function Rr(o) {
   return a(x(`error.${o}`, "error.connection"));
 }
-function Ct(o) {
+function wt(o) {
   return a(typeof o == "string" ? x(`status.${o}`, "status.unknown") : "status.unknown");
 }
 const Y = [
@@ -1353,40 +1353,40 @@ const Y = [
   "#795548",
   "#3f51b5",
   "#ff5722"
-], k = "curve", Xe = "handles", Ze = "max", fe = (o) => `t:${o}`;
-function Ur(o, e) {
+], T = "curve", Xe = "handles", Ze = "max", fe = (o) => `t:${o}`;
+function Ir(o, e) {
   return o.length === e.length && o.every(([t, r], i) => {
     const n = e[i];
     return n === void 0 || Math.abs(n[0] - t) > 1e-9 ? !1 : r === null || n[1] === null ? r === n[1] : Math.abs(n[1] - r) < 1e-9;
   });
 }
-function qr(o) {
+function Ur(o) {
   const e = [];
   for (const t of o) {
-    const r = e.find((i) => i[0] !== void 0 && Ur(i[0].points, t.points));
+    const r = e.find((i) => i[0] !== void 0 && Ir(i[0].points, t.points));
     r === void 0 ? e.push([t]) : r.push(t);
   }
   return e.filter((t) => t.length > 1);
 }
-function St(o) {
+function Ct(o) {
   const e = o.factor;
   if (!(typeof e != "number" || o.enabled === !1 || Math.abs(e - 1) < 1e-6))
     return e;
 }
-function At(o, e) {
-  return o.thermostatCurves === !0 ? typeof e.factor == "number" && e.enabled !== !1 ? e.factor : void 0 : St(e);
+function St(o, e) {
+  return o.thermostatCurves === !0 ? typeof e.factor == "number" && e.enabled !== !1 ? e.factor : void 0 : Ct(e);
 }
-function Et(o) {
+function At(o) {
   const e = /* @__PURE__ */ new Map(), t = o.markers.map((i, n) => {
     const s = Y[n % Y.length] ?? Y[0];
     e.set(i.uid, s);
     const c = i.final_offset ?? i.offset;
     return { key: fe(i.uid), color: s, marker: i, y: typeof c == "number" ? c : null };
-  }), r = [{ key: k, color: "var(--primary-color)", points: o.points, dashed: !1 }];
+  }), r = [{ key: T, color: "var(--primary-color)", points: o.points, dashed: !1 }];
   for (const i of o.curves ?? [])
     r.push({ key: fe(i.id), color: e.get(i.id) ?? Y[1], points: i.points, dashed: !1 });
   for (const { marker: i, color: n, key: s } of t) {
-    const c = At(o, i);
+    const c = St(o, i);
     if (c === void 0)
       continue;
     const l = o.curves?.find((d) => d.id === i.curveId)?.points ?? o.points;
@@ -1399,12 +1399,12 @@ function Et(o) {
   }
   return { curves: r, markers: t };
 }
-const zr = { width: 640, height: 280 }, Dr = { width: 320, height: 110 }, Hr = 260, jr = 1e3;
-function Vr(o, e) {
-  const t = e ? Dr : zr;
+const qr = { width: 640, height: 280 }, zr = { width: 320, height: 110 }, Dr = 260, jr = 1e3;
+function Hr(o, e) {
+  const t = e ? zr : qr;
   if (o === void 0 || !Number.isFinite(o) || o <= 0)
     return { ...t };
-  const r = Math.round(Math.min(jr, Math.max(Hr, o)));
+  const r = Math.round(Math.min(jr, Math.max(Dr, o)));
   return { width: r, height: e ? t.height : r < 500 ? 220 : t.height };
 }
 function Qe(o, e) {
@@ -1422,7 +1422,7 @@ function et(o, e, t) {
   return r;
 }
 function tt(o, e = !1, t) {
-  const { width: r, height: i } = Vr(t, e), [n, s] = o.range[1] > o.range[0] ? o.range : [o.range[0], o.range[0] + 1], c = Et(o), l = [
+  const { width: r, height: i } = Hr(t, e), [n, s] = o.range[1] > o.range[0] ? o.range : [o.range[0], o.range[0] + 1], c = At(o), l = [
     ...c.curves.flatMap((v) => v.points.map(([, g]) => g)),
     ...o.handles.map(([, v]) => v),
     ...c.markers.map((v) => v.y)
@@ -1451,12 +1451,12 @@ function M(o, e) {
   const t = e / o.yMax * (o.bottom - o.top);
   return o.inverted ? o.top + t : o.bottom - t;
 }
-function Wr(o, e, t) {
+function Vr(o, e, t) {
   const r = o.xMin + (e - o.left) / (o.right - o.left) * (o.xMax - o.xMin), i = (o.inverted ? t - o.top : o.bottom - t) / (o.bottom - o.top) * o.yMax;
   return [r, i];
 }
-const rt = 14, Kr = 6.8;
-function Gr(o, e) {
+const rt = 14, Wr = 6.8;
+function Kr(o, e) {
   const t = [], r = new Array(e.length), i = e.map((n, s) => s).sort((n, s) => {
     const c = e[n], l = e[s];
     return c === void 0 || l === void 0 ? 0 : c.x - l.x || c.y - l.y || n - s;
@@ -1465,7 +1465,7 @@ function Gr(o, e) {
     const s = e[n];
     if (s === void 0)
       continue;
-    const c = s.text.length * Kr, l = s.x + 9 + c > o.right, d = l ? s.x - 9 - c : s.x + 9, h = (g) => ({ left: d, right: d + c, top: g - 11, bottom: g + 3 }), f = (g) => t.some((y) => g.left < y.right && y.left < g.right && g.top < y.bottom && y.top < g.bottom), m = [];
+    const c = s.text.length * Wr, l = s.x + 9 + c > o.right, d = l ? s.x - 9 - c : s.x + 9, h = (g) => ({ left: d, right: d + c, top: g - 11, bottom: g + 3 }), f = (g) => t.some((y) => g.left < y.right && y.left < g.right && g.top < y.bottom && y.top < g.bottom), m = [];
     for (let g = 0; g < 8; g += 1)
       m.push(s.y - 9 - g * rt);
     for (let g = 0; g < 8; g += 1)
@@ -1475,7 +1475,7 @@ function Gr(o, e) {
   }
   return r;
 }
-function Br(o, e) {
+function Gr(o, e) {
   const t = [];
   let r = [];
   for (const [i, n] of e) {
@@ -1491,7 +1491,7 @@ function Br(o, e) {
 function J(o, e, t) {
   return Math.min(t, Math.max(e, o));
 }
-class Yr extends O {
+class Br extends O {
   static {
     this.styles = ie`
     :host {
@@ -1693,7 +1693,7 @@ class Yr extends O {
     super.disconnectedCallback(), this._observer?.disconnect(), this._observer = void 0;
   }
   willUpdate(e) {
-    e.has("editable") && !this.editable && (this._dragging = void 0, this._frozen = void 0), e.has("storageKey") && (this._hidden = Zr(this.storageKey));
+    e.has("editable") && !this.editable && (this._dragging = void 0, this._frozen = void 0), e.has("storageKey") && (this._hidden = Xr(this.storageKey));
   }
   _format(e) {
     return B(e, this.language);
@@ -1704,13 +1704,13 @@ class Yr extends O {
   /** Affiche ou masque un élément, et le retient. */
   _toggle(e) {
     const t = new Set(this._hidden);
-    t.has(e) ? t.delete(e) : t.add(e), this._hidden = t, Qr(this.storageKey, t);
+    t.has(e) ? t.delete(e) : t.add(e), this._hidden = t, Zr(this.storageKey, t);
   }
   render() {
     const e = this.model;
     if (e === void 0)
       return u`<p class="note">${a("chart.loading")}</p>`;
-    const t = this._frozen ?? tt(e, this.compact, this._width), r = Et(e), i = [
+    const t = this._frozen ?? tt(e, this.compact, this._width), r = At(e), i = [
       this.compact ? "compact" : "",
       this.stale ? "stale" : "",
       this.editable ? "editable" : "",
@@ -1740,9 +1740,9 @@ class Yr extends O {
    * réapparaît quand on masque la courbe principale.
    */
   _renderCurves(e, t) {
-    return [...t.filter((i) => i.key !== k), ...t.filter((i) => i.key === k)].flatMap((i) => {
-      const n = i.key === k ? "curve" : i.dashed ? "dashed" : "other", s = i.key === k ? "" : `stroke: ${i.color}`;
-      return Br(e, i.points).map((c) => b`<path class=${n} style=${s} d=${c}></path>`);
+    return [...t.filter((i) => i.key !== T), ...t.filter((i) => i.key === T)].flatMap((i) => {
+      const n = i.key === T ? "curve" : i.dashed ? "dashed" : "other", s = i.key === T ? "" : `stroke: ${i.color}`;
+      return Gr(e, i.points).map((c) => b`<path class=${n} style=${s} d=${c}></path>`);
     });
   }
   /** Les points des thermostats, puis leurs noms (placés sans se chevaucher). */
@@ -1750,7 +1750,7 @@ class Yr extends O {
     const r = t.filter((c) => c.marker.gap >= e.xMin && c.marker.gap <= e.xMax), i = (c) => [
       R(e, c.marker.gap),
       c.y === null ? e.top : M(e, Math.min(c.y, e.yMax))
-    ], n = this.compact || e.width < 500 ? [] : r.filter((c) => c.y !== null), s = Gr(
+    ], n = this.compact || e.width < 500 ? [] : r.filter((c) => c.y !== null), s = Kr(
       e,
       n.map((c) => {
         const [l, d] = i(c);
@@ -1810,7 +1810,7 @@ class Yr extends O {
   }
   /** La description d'un thermostat : écart, décalage, facteur, valeur arrondie envoyée. */
   _markerText(e) {
-    return this.describe?.(e) ?? Jr(e, (t) => this._format(t));
+    return this.describe?.(e) ?? Yr(e, (t) => this._format(t));
   }
   _renderHandle(e, [t, r], i) {
     const n = R(e, J(t, e.xMin, e.xMax)), s = M(e, J(r, 0, e.yMax)), c = a("chart.handle", { index: i + 1, gap: this._format(t), offset: this._format(r) }), l = this.editable ? b`<circle class="handle-zone" cx=${n} cy=${s} r="18" tabindex="0" role="button" aria-label=${c}
@@ -1831,7 +1831,7 @@ class Yr extends O {
   }
   /** Les courbes affichées qui ont le même tracé (l'une cache l'autre) : dit lesquelles. */
   _renderSameCurves(e, t) {
-    const r = new Map(e.markers.map((c) => [fe(c.uid), c.name])), i = (c) => c.key === k ? e.baseLabel ?? a("chart.legend.curve") : r.get(c.key) ?? c.key, n = qr(t.filter((c) => this._shown(c.key)));
+    const r = new Map(e.markers.map((c) => [fe(c.uid), c.name])), i = (c) => c.key === T ? e.baseLabel ?? a("chart.legend.curve") : r.get(c.key) ?? c.key, n = Ur(t.filter((c) => this._shown(c.key)));
     if (n.length === 0)
       return p;
     const s = n.map((c) => c.map(i).join(a("chart.same_curves_and"))).join(a("chart.same_curves_sep"));
@@ -1846,10 +1846,10 @@ class Yr extends O {
       @click=${() => this._toggle(d)}
     >
       ${f}${h}
-    </button>`, s = (d, h = "") => u`<span class="swatch ${h}" style="color: ${d}"></span>`, c = r.filter((d) => this._shown(d.key)), l = (d) => At(t, d.marker) !== void 0;
+    </button>`, s = (d, h = "") => u`<span class="swatch ${h}" style="color: ${d}"></span>`, c = r.filter((d) => this._shown(d.key)), l = (d) => St(t, d.marker) !== void 0;
     return u`
       <div class="chips" role="group" aria-label=${a("chart.legend.label")}>
-        ${t.points.length > 0 ? n(k, t.baseLabel ?? a("chart.legend.curve"), s("var(--primary-color)")) : p}
+        ${t.points.length > 0 ? n(T, t.baseLabel ?? a("chart.legend.curve"), s("var(--primary-color)")) : p}
         ${t.handles.length > 0 ? n(Xe, a("chart.legend.handles"), s("var(--primary-color)", "dot")) : p}
         ${e.showMax ? n(Ze, t.maxLabel ?? a("chart.legend.max"), s("var(--secondary-text-color)", "dash")) : p}
         ${r.map(
@@ -1886,7 +1886,7 @@ class Yr extends O {
       return;
     const i = this._svgPoint(e);
     if (i !== void 0) {
-      const [n, s] = Wr(r, i[0], i[1]);
+      const [n, s] = Vr(r, i[0], i[1]);
       this._emit(t, n, s);
     }
   }
@@ -1930,22 +1930,22 @@ class Yr extends O {
     ];
   }
 }
-function Jr(o, e) {
+function Yr(o, e) {
   const t = e(o.gap);
   if (o.offset === null)
     return a("chart.marker_no_value", { name: o.name, gap: t });
-  const r = St(o), i = r === void 0 || o.final_offset === void 0 ? a("chart.shift", { offset: e(o.offset) }) : a("chart.shift_factor", { offset: e(o.offset), factor: e(r), final: e(o.final_offset) });
+  const r = Ct(o), i = r === void 0 || o.final_offset === void 0 ? a("chart.shift", { offset: e(o.offset) }) : a("chart.shift_factor", { offset: e(o.offset), factor: e(r), final: e(o.final_offset) });
   let n = a("chart.marker", { name: o.name, gap: t, shift: i });
   return o.enabled === !1 ? n += a("chart.marker_off") : typeof o.sent == "number" && (n += typeof o.unrounded == "number" ? a("chart.marker_sent", { unrounded: e(o.unrounded), sent: e(o.sent) }) : a("chart.marker_sent_only", { sent: e(o.sent) }), o.held === !0 && (n += a("chart.marker_held"))), n;
 }
-function Xr(o, e) {
+function Jr(o, e) {
   const t = e(o.gap), r = o.final_offset ?? o.offset;
   if (r === null)
     return a("chart.marker_no_value", { name: o.name, gap: t });
   const i = a("chart.marker_short", { name: o.name, gap: t, offset: e(r) });
   return o.enabled === !1 ? i + a("chart.marker_off") : i;
 }
-function Zr(o) {
+function Xr(o) {
   if (o === "")
     return /* @__PURE__ */ new Set();
   try {
@@ -1955,17 +1955,17 @@ function Zr(o) {
     return /* @__PURE__ */ new Set();
   }
 }
-function Qr(o, e) {
+function Zr(o, e) {
   if (o !== "")
     try {
       window.localStorage.setItem(`vtherm-setpoint-curve:${o}`, JSON.stringify([...e]));
     } catch {
     }
 }
-function E(o) {
+function k(o) {
   return customElements.get(o) !== void 0;
 }
-const eo = ie`
+const Qr = ie`
   .field {
     display: block;
     margin-bottom: 12px;
@@ -2047,9 +2047,9 @@ const eo = ie`
 function N(o) {
   return o === void 0 ? p : u`<div class="field-error" role="alert">${o}</div>`;
 }
-function to(o) {
+function eo(o) {
   const { hass: e, key: t, label: r, helper: i, disabled: n, error: s, value: c, min: l, max: d, step: h, unit: f, onChange: m } = o;
-  if (E("ha-selector")) {
+  if (k("ha-selector")) {
     const _ = ve({ type: "number", min: l, max: d, step: h, ...f === void 0 ? {} : { unit: f } });
     return u`<div class="field" data-key=${t}>
       <ha-selector
@@ -2089,9 +2089,9 @@ function ot(o) {
     return Number.isFinite(e) ? e : void 0;
   }
 }
-function ro(o) {
+function to(o) {
   const { hass: e, key: t, label: r, helper: i, disabled: n, error: s, value: c, maxLength: l, onInput: d } = o;
-  return E("ha-selector") ? u`<div class="field" data-key=${t}>
+  return k("ha-selector") ? u`<div class="field" data-key=${t}>
       <ha-selector
         .hass=${e}
         .selector=${ve({ type: "text" })}
@@ -2121,7 +2121,7 @@ function ro(o) {
 }
 function it(o) {
   const { hass: e, key: t, label: r, helper: i, disabled: n, error: s, value: c, onChange: l } = o;
-  if (E("ha-selector")) {
+  if (k("ha-selector")) {
     const d = ve({ type: "select", options: o.options, mode: "list" });
     return u`<div class="field" data-key=${t}>
       <ha-selector
@@ -2156,7 +2156,7 @@ function it(o) {
   </div>`;
 }
 function me(o) {
-  const { key: e, label: t, helper: r, disabled: i, error: n, checked: s, onChange: c } = o, l = E("ha-switch") ? u`<ha-switch
+  const { key: e, label: t, helper: r, disabled: i, error: n, checked: s, onChange: c } = o, l = k("ha-switch") ? u`<ha-switch
         .checked=${s}
         .disabled=${i}
         aria-label=${t}
@@ -2179,7 +2179,7 @@ function me(o) {
 }
 function X(o, e, t = {}) {
   const r = t.disabled ?? !1, i = t.className ?? "";
-  return E("ha-button") ? u`<ha-button
+  return k("ha-button") ? u`<ha-button
       class=${i}
       appearance=${t.primary === !0 ? "filled" : "plain"}
       .disabled=${r}
@@ -2190,12 +2190,12 @@ function X(o, e, t = {}) {
   </button>`;
 }
 function w(o, e) {
-  return E("ha-alert") ? u`<ha-alert alert-type=${o}>${e}</ha-alert>` : u`<div class="plain-alert ${o}" role=${o === "error" ? "alert" : "status"}>${e}</div>`;
+  return k("ha-alert") ? u`<ha-alert alert-type=${o}>${e}</ha-alert>` : u`<div class="plain-alert ${o}" role=${o === "error" ? "alert" : "status"}>${e}</div>`;
 }
-const Tt = "curve_enabled", kt = "curve_use_central", nt = "curve_calculated_setpoint";
+const kt = "curve_enabled", Et = "curve_use_central", nt = "curve_calculated_setpoint";
 function oe(o, e, t) {
   try {
-    return rr(o, e).byKey[t];
+    return tr(o, e).byKey[t];
   } catch {
     return;
   }
@@ -2204,18 +2204,18 @@ function ge(o, e, t) {
   const r = oe(o, e, t);
   return r === void 0 ? void 0 : o.states[r]?.state;
 }
-function oo(o, e) {
-  return oe(o, e, Tt) !== void 0;
+function ro(o, e) {
+  return oe(o, e, kt) !== void 0;
 }
-function io(o, e) {
+function oo(o, e) {
   try {
-    const t = ge(o, e, Tt);
-    return t === void 0 ? void 0 : t === "off" ? { kind: "off" } : ge(o, e, kt) === "on" ? { kind: "inherited" } : { kind: "complete" };
+    const t = ge(o, e, kt);
+    return t === void 0 ? void 0 : t === "off" ? { kind: "off" } : ge(o, e, Et) === "on" ? { kind: "inherited" } : { kind: "complete" };
   } catch {
     return;
   }
 }
-function no(o) {
+function io(o) {
   const e = o.entities;
   if (e === void 0)
     return "";
@@ -2228,32 +2228,32 @@ function no(o) {
   }
   return t.sort().join("|");
 }
-const so = 250, ao = 400, lo = 2500, co = [
+const no = 250, so = 400, ao = 2500, lo = [
   { key: "example.line", formula: "2 - 0.1 * x" },
   { key: "example.clamp", formula: "clamp(3 - 0.12 * x, 0.5, 2.5)" },
   { key: "example.sigmoid", formula: "3 * sigmoid((8 - x) / 3)" },
   { key: "example.steps", formula: "si(x < 5, 2, 2 - 0.15 * (x - 5))" },
   { key: "example.exp", formula: "2 * exp(-x / 12)" }
-], uo = [
+], co = [
   { key: "example.indoor_line", formula: "1 - 0.5 * x" },
   { key: "example.indoor_sigmoid", formula: "1 - sigmoid(2 * (x - 1))" },
   { key: "example.indoor_steps", formula: "si(x < 0.5, 1, 0.5)" }
-], st = { field: "formula", variable: "help.variable", examples: co }, at = { field: "indoor_formula", variable: "help.indoor_variable", examples: uo }, Mt = {
+], st = { field: "formula", variable: "help.variable", examples: lo }, at = { field: "indoor_formula", variable: "help.indoor_variable", examples: co }, Tt = {
   max_offset: "field.max_offset.label",
   hysteresis: "field.hysteresis.label",
   indoor_gain: "field.indoor_gain.label",
   factor_min: "field.factor_min.label",
   factor_max: "field.factor_max.label"
 };
-function Pt(o) {
+function Mt(o) {
   if (typeof o.indoor_gap == "number")
     return o.indoor_gap;
   if (!(typeof o.setpoint != "number" || typeof o.indoor != "number"))
     return o.mode === "cool" ? o.indoor - o.setpoint : o.setpoint - o.indoor;
 }
-function ho(o, e) {
+function uo(o, e) {
   const t = e.flatMap((r) => {
-    const i = Pt(r);
+    const i = Mt(r);
     return i === void 0 || r.factor === void 0 ? [] : [{ uid: r.uid, name: r.name, gap: Math.round(i * 100) / 100, offset: r.factor }];
   });
   return {
@@ -2266,7 +2266,7 @@ function ho(o, e) {
     maxLabel: a("field.factor_max.label")
   };
 }
-function po(o) {
+function ho(o) {
   const e = /^(gap|offset)_([12])$/.exec(o);
   if (e !== null)
     return a("summary.item", {
@@ -2274,7 +2274,7 @@ function po(o) {
       value: a(e[1] === "gap" ? "field.gap.label" : "field.offset.label")
     });
   const r = {
-    ...Mt,
+    ...Tt,
     curve_type: "field.curve_type.label",
     formula: "field.formula.label",
     indoor_enabled: "field.indoor_enabled.label",
@@ -2285,12 +2285,17 @@ function po(o) {
   }[o];
   return r === void 0 ? void 0 : a(r);
 }
-function lt(o, e, t, r) {
+function po(o, e, t, r) {
   return u`<button type="button" class="chevron ${r} ${o ? "down" : "right"}" title=${e} aria-label=${e} @click=${t}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"></path></svg>
   </button>`;
 }
-function fo(o) {
+function fo(o, e, t) {
+  return u`<button type="button" class="width-button layout-wide" title=${e} aria-label=${e} @click=${t}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${o ? "M2 12h6M5 9l3 3-3 3M22 12h-6M19 9l-3 3 3 3M12 5v14" : "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"}></path></svg>
+  </button>`;
+}
+function mo(o) {
   try {
     const e = window.localStorage.getItem(`vtherm-setpoint-curve:layout:${o}`), t = e === null ? {} : JSON.parse(e), r = (n) => Array.isArray(n) ? n.filter((s) => typeof s == "string") : [], i = typeof t == "object" && t !== null ? t : {};
     return { wide: r(i.wide), hidden: r(i.hidden) };
@@ -2298,20 +2303,20 @@ function fo(o) {
     return { wide: [], hidden: [] };
   }
 }
-function mo(o, e) {
+function go(o, e) {
   try {
     window.localStorage.setItem(`vtherm-setpoint-curve:layout:${o}`, JSON.stringify(e));
   } catch {
   }
 }
-const go = { min: -1e3, max: 1e3, step: 0.05, unit: null };
+const _o = { min: -1e3, max: 1e3, step: 0.05, unit: null };
 class _e extends O {
   constructor() {
     super(), this._signature = "", this._previewRequest = 0, this._loadRequest = 0, this.hass = void 0, this.narrow = !1, this.values = {}, this.errors = {}, this.draft = void 0, this._snapshot = void 0, this._changes = {}, this._preview = void 0, this._previewProblem = void 0, this._loadError = void 0, this._saving = !1, this._saveProblem = void 0, this._saved = !1, this._empty = /* @__PURE__ */ new Set(), this._layout = { wide: [], hidden: [] };
   }
   static {
     this.styles = [
-      eo,
+      Qr,
       ie`
       :host {
         display: block;
@@ -2392,8 +2397,38 @@ class _e extends O {
         gap: 4px;
       }
       .panel-head {
+        justify-content: space-between;
         border-bottom: 1px solid var(--divider-color);
         margin: 8px 0 4px;
+      }
+      .width-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 1px solid var(--divider-color);
+        border-radius: 8px;
+        background: none;
+        color: var(--primary-color);
+        cursor: pointer;
+      }
+      .width-button:hover {
+        background: var(--secondary-background-color);
+      }
+      .width-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+      }
+      .width-button svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       .panel-head h3 {
         margin: 8px 0;
@@ -2601,7 +2636,7 @@ class _e extends O {
   }
   // --- cycle de vie --------------------------------------------------------
   connectedCallback() {
-    super.connectedCallback(), this._layout = fo(this._layoutKey), this.hasUpdated && this.hass !== void 0 && this._load();
+    super.connectedCallback(), this._layout = mo(this._layoutKey), this.hasUpdated && this.hass !== void 0 && this._load();
   }
   disconnectedCallback() {
     super.disconnectedCallback(), clearTimeout(this._previewTimer), clearTimeout(this._reloadTimer), clearTimeout(this._savedTimer);
@@ -2609,14 +2644,14 @@ class _e extends O {
   updated(e) {
     if (!e.has("hass") || this.hass === void 0)
       return;
-    const t = no(this.hass);
+    const t = io(this.hass);
     if (e.get("hass") === void 0) {
       this._signature = t, this._load();
       return;
     }
     t !== this._signature && (this._signature = t, clearTimeout(this._reloadTimer), this._reloadTimer = setTimeout(() => {
       this._load();
-    }, ao));
+    }, so));
   }
   /**
    * L'écran montre un autre ensemble de réglages (le tableau de bord garde le
@@ -2633,7 +2668,7 @@ class _e extends O {
       return;
     const t = ++this._loadRequest;
     try {
-      const r = await ar(e);
+      const r = await sr(e);
       if (t !== this._loadRequest)
         return;
       this._snapshot = r, this._loadError = void 0, this._requestPreview();
@@ -2654,14 +2689,14 @@ class _e extends O {
   }
   /** Les valeurs affichées : enregistrées, avec le brouillon par-dessus. */
   edited(e, t) {
-    return Nr(t, this._changes, this.centralFor(e));
+    return Lr(t, this._changes, this.centralFor(e));
   }
   /** L'utilisateur peut-il modifier ? Les administrateurs seulement (comme la commande « save »). */
   get canEdit() {
     return this.hass?.user?.is_admin !== !1;
   }
   limit(e, t) {
-    return e.limits[t] ?? go;
+    return e.limits[t] ?? _o;
   }
   // --- brouillon -----------------------------------------------------------
   /** Ajoute des modifications au brouillon, puis recalcule le graphique. */
@@ -2669,7 +2704,7 @@ class _e extends O {
     const t = this._snapshot, r = t === void 0 ? void 0 : this.savedValues(t);
     if (t === void 0 || r === void 0)
       return;
-    this._changes = Fr(r, this._changes, e, this.centralFor(t)), this._saveProblem = void 0, this._saved = !1;
+    this._changes = Nr(r, this._changes, e, this.centralFor(t)), this._saveProblem = void 0, this._saved = !1;
     const i = this.shownFields(this.edited(t, r));
     [...this._empty].some((n) => !i.has(n)) && (this._empty = new Set([...this._empty].filter((n) => i.has(n)))), this._schedulePreview();
   }
@@ -2696,7 +2731,7 @@ class _e extends O {
     r.delete(e), this._empty = r, this.propose({ [e]: t });
   }
   _schedulePreview() {
-    clearTimeout(this._previewTimer), this._previewTimer = setTimeout(() => this._requestPreview(), so);
+    clearTimeout(this._previewTimer), this._previewTimer = setTimeout(() => this._requestPreview(), no);
   }
   /** Demande au plugin la courbe du brouillon. */
   _requestPreview() {
@@ -2705,9 +2740,9 @@ class _e extends O {
       return;
     clearTimeout(this._previewTimer);
     const t = ++this._previewRequest;
-    dt(e, this.target, this._changes).then(
+    ct(e, this.target, this._changes).then(
       (r) => {
-        t === this._previewRequest && (ut(r) ? (this._preview = r, this._previewProblem = void 0, this._dropDiscardedFormula(r)) : this._previewProblem = r.error);
+        t === this._previewRequest && (dt(r) ? (this._preview = r, this._previewProblem = void 0, this._dropDiscardedFormula(r)) : this._previewProblem = r.error);
       },
       (r) => {
         t === this._previewRequest && (this._previewProblem = { code: de(r), field: null, details: {} });
@@ -2748,8 +2783,8 @@ class _e extends O {
     if (!(e === void 0 || this._saving || !this.dirty || this._empty.size > 0)) {
       this._saving = !0, this._saveProblem = void 0;
       try {
-        const t = await lr(e, this.target, this._changes);
-        t.ok ? (this._snapshot = t.snapshot, this._changes = {}, this._saved = !0, clearTimeout(this._savedTimer), this._savedTimer = setTimeout(() => this._saved = !1, lo), this._requestPreview()) : this._saveProblem = t.error;
+        const t = await ar(e, this.target, this._changes);
+        t.ok ? (this._snapshot = t.snapshot, this._changes = {}, this._saved = !0, clearTimeout(this._savedTimer), this._savedTimer = setTimeout(() => this._saved = !1, ao), this._requestPreview()) : this._saveProblem = t.error;
       } catch (t) {
         this._saveProblem = { code: de(t), field: null, details: {} };
       } finally {
@@ -2762,7 +2797,7 @@ class _e extends O {
   }
   // --- dessin --------------------------------------------------------------
   render() {
-    yt(this.hass);
+    bt(this.hass);
     const e = this.hass;
     return e === void 0 ? u`` : this._frame(this._renderInside(e));
   }
@@ -2770,7 +2805,7 @@ class _e extends O {
     const t = this._snapshot;
     if (t === void 0)
       return this._loadError !== void 0 ? u`<div class="card-content">
-          ${w("error", Ir(this._loadError))} ${X(a("action.retry"), () => {
+          ${w("error", Rr(this._loadError))} ${X(a("action.retry"), () => {
         this._load();
       })}
         </div>` : u`<div class="card-content"><p class="intro">${a("chart.loading")}</p></div>`;
@@ -2780,7 +2815,7 @@ class _e extends O {
   }
   /** Le cadre de la carte : ha-card, ou un cadre simple. */
   _frame(e) {
-    return E("ha-card") ? u`<ha-card .header=${this.cardTitle}>${e}</ha-card>` : u`<div class="card"><h2>${this.cardTitle}</h2>${e}</div>`;
+    return k("ha-card") ? u`<ha-card .header=${this.cardTitle}>${e}</ha-card>` : u`<div class="card"><h2>${this.cardTitle}</h2>${e}</div>`;
   }
   /** Les boutons Annuler / Enregistrer, et les messages au-dessus. */
   _renderFooter() {
@@ -2827,7 +2862,7 @@ class _e extends O {
   }
   /** Le texte d'un refus, précédé du nom du réglage quand il est connu. */
   labelledProblem(e) {
-    const t = Ye(e, this.language), r = e.field === null ? void 0 : po(e.field);
+    const t = Ye(e, this.language), r = e.field === null ? void 0 : ho(e.field);
     return r === void 0 ? t : a("summary.item", { label: r, value: t });
   }
   /**
@@ -2890,22 +2925,22 @@ class _e extends O {
     </div>`;
   }
   /**
-   * Un panneau : une flèche et le titre (la flèche agrandit le panneau sur
-   * toute la largeur : vers le bas en demi-largeur, vers la droite agrandi),
-   * le graphique, puis « Réglages » avec sa propre flèche (vers le bas :
-   * réglages affichés ; vers la droite : masqués).
+   * Un panneau : le titre, et en haut à droite un bouton ↔ qui l'agrandit
+   * sur toute la largeur (→← pour revenir à la demi-largeur) ; le graphique ;
+   * puis « Réglages » avec sa flèche (vers le bas : réglages affichés ; vers
+   * la droite : masqués).
    */
   _panel(e, t, r, i) {
     const n = this._layout.wide.includes(e), s = this._layout.hidden.includes(e);
     return u`<section class="panel ${n ? "wide" : ""}" data-panel=${e}>
       <div class="panel-head">
-        ${lt(!n, a(n ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", e), "layout-wide")}
         <h3>${t}</h3>
+        ${fo(n, a(n ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", e))}
       </div>
       <div class="panel-body">
         ${r}
         ${i === void 0 ? p : u`<div class="panel-settings-head">
-                ${lt(!s, a(s ? "layout.show_settings" : "layout.hide_settings"), () => this._toggleLayout("hidden", e), "layout-settings")}
+                ${po(!s, a(s ? "layout.show_settings" : "layout.hide_settings"), () => this._toggleLayout("hidden", e), "layout-settings")}
                 <h4>${a("layout.settings")}</h4>
               </div>
               ${s ? p : u`<div class="panel-settings">${i}</div>`}`}
@@ -2915,7 +2950,7 @@ class _e extends O {
   /** Agrandit / réduit un panneau, ou affiche / masque ses réglages ; le navigateur le retient. */
   _toggleLayout(e, t) {
     const r = this._layout[e], i = r.includes(t) ? r.filter((n) => n !== t) : [...r, t];
-    this._layout = { ...this._layout, [e]: i }, mo(this._layoutKey, this._layout);
+    this._layout = { ...this._layout, [e]: i }, go(this._layoutKey, this._layout);
   }
   /** Où le navigateur retient la disposition : une pour les réglages centraux, une pour les thermostats. */
   get _layoutKey() {
@@ -2937,7 +2972,7 @@ class _e extends O {
         .stale=${this._previewProblem !== void 0}
         .language=${this.language}
         .storageKey=${this.target === Z ? "central" : "thermostat"}
-        .describe=${(d) => Xr(d, (h) => this.format(h))}
+        .describe=${(d) => Jr(d, (h) => this.format(h))}
         .notes=${[a("chart.gap_help")]}
         @handle-change=${(d) => this._onHandle(d.detail)}
       ></vtherm-setpoint-curve-chart>
@@ -2952,7 +2987,7 @@ class _e extends O {
     const t = this._previewProblem === void 0 ? e.warning : null;
     return u`<div class="chart">
       <vtherm-setpoint-curve-chart
-        .model=${ho(e, this.previewMarkers)}
+        .model=${uo(e, this.previewMarkers)}
         .stale=${this._previewProblem !== void 0}
         .language=${this.language}
         .xTitle=${a("indoor.chart_x")}
@@ -2978,7 +3013,7 @@ class _e extends O {
   }
   renderNumber(e, t, r, i, n, s, c) {
     const l = this.limit(t, i);
-    return to({
+    return eo({
       hass: e,
       key: i,
       label: n,
@@ -3066,7 +3101,7 @@ class _e extends O {
     }) : p}
             ${n === "formula" ? this._renderFormula(e, t, r, i, at) : this.renderNumber(e, t, r, "indoor_gain", a("field.indoor_gain.label"), i, a("field.indoor_gain.helper"))}
             ${["factor_min", "factor_max"].map(
-      (s) => this.renderNumber(e, t, r, s, a(Mt[s] ?? "field.factor_min.label"), i)
+      (s) => this.renderNumber(e, t, r, s, a(Tt[s] ?? "field.factor_min.label"), i)
     )}
             ${n === "formula" ? p : this._renderStoredFormula(r, at)}
           ` : p}
@@ -3098,7 +3133,7 @@ class _e extends O {
   _renderFormula(e, t, r, i, n) {
     const s = typeof r[n.field] == "string" ? r[n.field] : "", c = n.field === "formula", l = c ? this.problemFor("curve") : void 0;
     return u`
-      ${ro({
+      ${to({
       hass: e,
       key: n.field,
       label: a(c ? "field.formula.label" : "field.indoor_formula.label"),
@@ -3110,7 +3145,7 @@ class _e extends O {
       onInput: (d) => this.propose({ [n.field]: d })
     })}
       ${// Home Assistant en °F : la formule, elle, s'écrit en °C (le plugin convertit).
-    j() === "°F" ? w("warning", a(c ? "formula.fahrenheit_warning" : "formula.fahrenheit_warning_indoor")) : p}
+    H() === "°F" ? w("warning", a(c ? "formula.fahrenheit_warning" : "formula.fahrenheit_warning_indoor")) : p}
       ${l === void 0 ? p : w("error", l)} ${this._renderHelp(t, i, n)}
     `;
   }
@@ -3118,13 +3153,13 @@ class _e extends O {
   _renderHelp(e, t, r) {
     const i = e.formula_help, n = u`<div class="help">
       <p>${a(r.variable)}</p>
-      ${j() === "°F" ? u`<p>${a("help.fahrenheit")}</p>` : p}
+      ${H() === "°F" ? u`<p>${a("help.fahrenheit")}</p>` : p}
       <p>${a("help.constants")}</p>
       <p>${a("help.operators")}</p>
       <strong>${a("help.functions")}</strong>
       <ul>
         ${i.functions.map((s) => {
-      const c = Or(`fn.${s.name}`);
+      const c = Pr(`fn.${s.name}`);
       return u`<li><code>${c === void 0 ? s.signature : a(c)}</code></li>`;
     })}
       </ul>
@@ -3138,7 +3173,7 @@ class _e extends O {
     )}
       </ul>
     </div>`;
-    return E("ha-expansion-panel") ? u`<ha-expansion-panel outlined .header=${a("help.title")}>${n}</ha-expansion-panel>` : u`<details class="help"><summary>${a("help.title")}</summary>${n}</details>`;
+    return k("ha-expansion-panel") ? u`<ha-expansion-panel outlined .header=${a("help.title")}>${n}</ha-expansion-panel>` : u`<details class="help"><summary>${a("help.title")}</summary>${n}</details>`;
   }
   // --- le résumé de chaque thermostat ------------------------------------------
   /**
@@ -3186,7 +3221,7 @@ class _e extends O {
                 <td>${i(l.outdoor)}</td>
                 <td class="group-start">${i(l.gap)}</td>
                 <td>${n(l.offset, l)}</td>
-                ${r ? u`<td>${i(Pt(l))}</td><td>${i(l.factor)}</td>` : p}
+                ${r ? u`<td>${i(Mt(l))}</td><td>${i(l.factor)}</td>` : p}
                 <td><strong>${n(l.final_offset, l)}</strong></td>
                 <td class="group-start">${i(l.unrounded)}</td>
                 <td><strong>${s(l)}</strong></td>
@@ -3212,19 +3247,19 @@ class _e extends O {
         if (new Set(l.map(([, h]) => h)).size > 1) {
           const h = l.map(([f, m]) => {
             const _ = this.hass?.states[f]?.attributes.friendly_name;
-            return `${typeof _ == "string" ? _ : f} ${this.format(m)} ${j()}`;
+            return `${typeof _ == "string" ? _ : f} ${this.format(m)} ${H()}`;
           });
           s.push(u`<div class="detail">${a("now.per_device", { values: h.join(", ") })}</div>`);
         }
       }
     } else typeof r.value == "number" && s.push(u`<div class="detail">${a("now.sent", { value: this.format(r.value) })}</div>`);
     return u`<div class="now">
-      <div class="title">${a("now.title")} · ${Ct(n)}</div>
+      <div class="title">${a("now.title")} · ${wt(n)}</div>
       ${s}
     </div>`;
   }
 }
-function _o(o, e) {
+function vo(o, e) {
   const t = (n, s) => a("summary.item", { label: n, value: s }), r = [], i = o.curve_type;
   if (r.push(t(a("field.curve_type.label"), a(x(`curve_type.${String(i)}`, "curve_type.line")))), i === "formula")
     r.push(t(a("field.formula.label"), String(o.formula ?? "")));
@@ -3236,7 +3271,7 @@ function _o(o, e) {
           a("summary.point", { gap: e(o[`gap_${n}`]), offset: e(o[`offset_${n}`]) })
         )
       );
-  return r.push(t(a("field.max_offset.label"), `${e(o.max_offset)} ${j()}`)), r.push(t(a("field.hysteresis.label"), `${e(o.hysteresis)} ${j()}`)), r.push(
+  return r.push(t(a("field.max_offset.label"), `${e(o.max_offset)} ${H()}`)), r.push(t(a("field.hysteresis.label"), `${e(o.hysteresis)} ${H()}`)), r.push(
     t(
       a("section.indoor"),
       o.indoor_enabled === !0 ? o.indoor_curve_type === "formula" ? a("summary.indoor_formula", {
@@ -3252,7 +3287,7 @@ function _o(o, e) {
     )
   ), r;
 }
-class vo extends _e {
+class bo extends _e {
   get target() {
     return Z;
   }
@@ -3274,7 +3309,7 @@ class vo extends _e {
     `;
   }
 }
-class bo extends _e {
+class yo extends _e {
   static {
     this.properties = {
       ..._e.properties,
@@ -3303,7 +3338,7 @@ class bo extends _e {
     return /* @__PURE__ */ new Set(["enabled", "use_central", ...t]);
   }
   renderContent(e, t, r) {
-    const i = this.edited(t, r), n = this.canEdit, s = xt(r, this.changes), c = s ? t.central : i;
+    const i = this.edited(t, r), n = this.canEdit, s = $t(r, this.changes), c = s ? t.central : i;
     return u`
       ${this.renderNow(t, this.thermostatId)}
       ${this.renderSummaryTable(a("table.title_thermostat"), this.previewMarkers, c.indoor_enabled === !0)}
@@ -3330,7 +3365,7 @@ class bo extends _e {
   }
   /** Le thermostat suit les réglages centraux : le graphique et un résumé, sans modification. */
   _renderInherited(e) {
-    const t = _o(e.central, (r) => this.format(r));
+    const t = vo(e.central, (r) => this.format(r));
     return u`
       ${this.renderGeneralProblem()} ${this.renderPanels(e, e.central, !1)}
       <p class="intro">${a("central.inherited")}</p>
@@ -3340,7 +3375,7 @@ class bo extends _e {
     `;
   }
 }
-class yo extends O {
+class $o extends O {
   constructor() {
     super(), this._request = 0, this.hass = void 0, this.narrow = !1, this.thermostatId = "", this._preview = void 0;
   }
@@ -3401,9 +3436,9 @@ class yo extends O {
   }
   _load(e) {
     const t = ++this._request;
-    dt(e, this.thermostatId, {}).then(
+    ct(e, this.thermostatId, {}).then(
       (r) => {
-        t === this._request && ut(r) && (this._preview = r);
+        t === this._request && dt(r) && (this._preview = r);
       },
       () => {
       }
@@ -3414,11 +3449,11 @@ class yo extends O {
     return typeof e == "number" ? B(e, t) : "—";
   }
   render() {
-    yt(this.hass);
+    bt(this.hass);
     const e = this.hass;
     if (e === void 0)
       return u``;
-    const t = oe(e, this.thermostatId, nt), r = t === void 0 ? void 0 : e.states[t], i = r?.attributes ?? {}, n = i.status, s = r === void 0 ? Number.NaN : Number(r.state), c = ge(e, this.thermostatId, kt) === "on", l = this._preview, d = l === void 0 ? void 0 : {
+    const t = oe(e, this.thermostatId, nt), r = t === void 0 ? void 0 : e.states[t], i = r?.attributes ?? {}, n = i.status, s = r === void 0 ? Number.NaN : Number(r.state), c = ge(e, this.thermostatId, Et) === "on", l = this._preview, d = l === void 0 ? void 0 : {
       points: l.points,
       range: l.range,
       maxOffset: l.max_offset,
@@ -3435,32 +3470,32 @@ class yo extends O {
       ${Number.isFinite(s) ? u`<div class="value">${a("widget.sent", { value: this._format(s) })}</div>` : p}
       ${n === "ok" ? u`<div class="detail">
             ${a("widget.detail", { gap: this._format(i.gap), offset: this._format(i.offset) })}
-          </div>` : u`<div class="status">${Ct(n)}</div>`}
+          </div>` : u`<div class="status">${wt(n)}</div>`}
       ${d === void 0 ? p : u`<vtherm-setpoint-curve-chart compact .model=${d} .language=${h}></vtherm-setpoint-curve-chart>`}
     `;
   }
 }
-const Ot = "vtherm-setpoint-curve-central", Lt = "vtherm-setpoint-curve-config", Nt = "vtherm-setpoint-curve-widget", $o = "vtherm-setpoint-curve-chart";
+const Pt = "vtherm-setpoint-curve-central", Ot = "vtherm-setpoint-curve-config", Lt = "vtherm-setpoint-curve-widget", xo = "vtherm-setpoint-curve-chart";
 function ae(o, e) {
   customElements.get(o) === void 0 && customElements.define(o, e);
 }
-ae($o, Yr);
-ae(Ot, vo);
-ae(Lt, bo);
-ae(Nt, yo);
-function ct({ hass: o, thermostatId: e, thermostatType: t }) {
-  return t === "over_climate" && oo(o, e);
+ae(xo, Br);
+ae(Pt, bo);
+ae(Ot, yo);
+ae(Lt, $o);
+function lt({ hass: o, thermostatId: e, thermostatType: t }) {
+  return t === "over_climate" && ro(o, e);
 }
-const xo = {
+const wo = {
   id: D,
-  translations: bt,
+  translations: vt,
   contributions: {
     general_config: [
       {
         id: `${D}.general.main`,
         title: "contribution.title",
         icon: "mdi:chart-bell-curve-cumulative",
-        component: Ot,
+        component: Pt,
         placement: { after: "core_heating_failure.general.main" },
         on_missing: "last",
         group: Le.features,
@@ -3472,32 +3507,32 @@ const xo = {
         id: `${D}.tab.main`,
         title: "contribution.title",
         icon: "mdi:chart-bell-curve-cumulative",
-        component: Lt,
+        component: Ot,
         placement: { after: "core_auto_start_stop.tab.main" },
         on_missing: "last",
         group: Le.features,
         save_actions: "component",
-        visible: ct,
-        status: ({ hass: o, thermostatId: e }) => io(o, e)
+        visible: lt,
+        status: ({ hass: o, thermostatId: e }) => oo(o, e)
       }
     ],
     thermostat_widget: [
       {
         id: `${D}.widget.main`,
-        component: Nt,
+        component: Lt,
         size: { columns: 1, rows: 2 },
         placement: { after: "core_auto_start_stop.widget.auto_start_stop" },
         on_missing: "last",
-        visible: ct
+        visible: lt
       }
     ]
   }
 };
-Jt(xo);
+Yt(wo);
 export {
-  Ot as TAG_CENTRAL,
-  $o as TAG_CHART,
-  Lt as TAG_THERMOSTAT,
-  Nt as TAG_WIDGET,
-  xo as definition
+  Pt as TAG_CENTRAL,
+  xo as TAG_CHART,
+  Ot as TAG_THERMOSTAT,
+  Lt as TAG_WIDGET,
+  wo as definition
 };

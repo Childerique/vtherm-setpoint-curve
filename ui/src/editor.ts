@@ -165,6 +165,17 @@ function chevron(down: boolean, label: string, onClick: () => void, className: s
   </button>`;
 }
 
+/**
+ * Le bouton qui agrandit un panneau (↔ : flèches vers l'extérieur) ou le
+ * ramène à la demi-largeur (→← : flèches vers l'intérieur).
+ */
+function widthButton(wide: boolean, label: string, onClick: () => void): TemplateResult {
+  const path = wide ? "M2 12h6M5 9l3 3-3 3M22 12h-6M19 9l-3 3 3 3M12 5v14" : "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4";
+  return html`<button type="button" class="width-button layout-wide" title=${label} aria-label=${label} @click=${onClick}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${path}></path></svg>
+  </button>`;
+}
+
 /** La disposition des panneaux, retenue par le navigateur. */
 export interface Layout {
   /** Les panneaux agrandis sur toute la largeur (« outdoor », « indoor »). */
@@ -280,8 +291,38 @@ export abstract class CurveCardBase extends LitElement {
         gap: 4px;
       }
       .panel-head {
+        justify-content: space-between;
         border-bottom: 1px solid var(--divider-color);
         margin: 8px 0 4px;
+      }
+      .width-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 1px solid var(--divider-color);
+        border-radius: 8px;
+        background: none;
+        color: var(--primary-color);
+        cursor: pointer;
+      }
+      .width-button:hover {
+        background: var(--secondary-background-color);
+      }
+      .width-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+      }
+      .width-button svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       .panel-head h3 {
         margin: 8px 0;
@@ -1017,18 +1058,18 @@ export abstract class CurveCardBase extends LitElement {
   }
 
   /**
-   * Un panneau : une flèche et le titre (la flèche agrandit le panneau sur
-   * toute la largeur : vers le bas en demi-largeur, vers la droite agrandi),
-   * le graphique, puis « Réglages » avec sa propre flèche (vers le bas :
-   * réglages affichés ; vers la droite : masqués).
+   * Un panneau : le titre, et en haut à droite un bouton ↔ qui l'agrandit
+   * sur toute la largeur (→← pour revenir à la demi-largeur) ; le graphique ;
+   * puis « Réglages » avec sa flèche (vers le bas : réglages affichés ; vers
+   * la droite : masqués).
    */
   private _panel(key: string, title: string, top: TemplateResult, settings: TemplateResult | undefined): TemplateResult {
     const wide = this._layout.wide.includes(key);
     const hidden = this._layout.hidden.includes(key);
     return html`<section class="panel ${wide ? "wide" : ""}" data-panel=${key}>
       <div class="panel-head">
-        ${chevron(!wide, t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key), "layout-wide")}
         <h3>${title}</h3>
+        ${widthButton(wide, t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key))}
       </div>
       <div class="panel-body">
         ${top}
