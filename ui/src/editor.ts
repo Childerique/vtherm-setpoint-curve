@@ -1086,7 +1086,9 @@ export abstract class CurveCardBase extends LitElement {
     headExtra: TemplateResult | undefined = undefined,
     withChart = true,
   ): TemplateResult {
-    const wide = this._layout.wide.includes(key);
+    // Sans graphique (correction intérieure éteinte), pas de bouton ↔ : le
+    // panneau reste donc en demi-largeur, même s'il avait été agrandi.
+    const wide = withChart && this._layout.wide.includes(key);
     const hidden = this._layout.hidden.includes(key);
     return html`<section class="panel ${wide ? "wide" : ""}" data-panel=${key}>
       <div class="panel-head">

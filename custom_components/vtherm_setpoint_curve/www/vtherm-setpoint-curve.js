@@ -2961,7 +2961,7 @@ class ge extends O {
    * la droite : masqués).
    */
   _panel(e, t, r, i, n = void 0, s = !0) {
-    const c = this._layout.wide.includes(e), a = this._layout.hidden.includes(e);
+    const c = s && this._layout.wide.includes(e), a = this._layout.hidden.includes(e);
     return u`<section class="panel ${c ? "wide" : ""}" data-panel=${e}>
       <div class="panel-head">
         <h3>${t}</h3>

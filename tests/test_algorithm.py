@@ -681,3 +681,30 @@ def test_units_conversions():
     details = details_to_display("max_offset", {"value": 1000.0, "min": 0.1, "max": 20.0}, 1.8)
     assert details == {"value": 1800.0, "min": 0.18, "max": 36.0}
     assert details_to_display(None, {"gap_1": 10.0, "position": 3}, 1.8) == {"gap_1": 18.0, "position": 3}
+
+
+@pytest.mark.parametrize("cls", [LineCurve, LogisticCurve])
+@pytest.mark.parametrize("gap_2", [1e-308, 5e-324, 1e-300, 0.009, -0.005])
+def test_points_extremely_close_are_refused(cls, gap_2):
+    """Deux écarts presque égaux (moins de 0,01 °C) : même écart, pas de pente gigantesque ou infinie."""
+    with pytest.raises(CurveError) as err:
+        cls.from_points((0.0, 1.5), (gap_2, 0.5), 2.0)
+    assert err.value.code == CURVE_SAME_GAP
+
+
+@pytest.mark.parametrize("cls", [LineCurve, LogisticCurve])
+def test_points_0_01_apart_are_accepted(cls):
+    curve = cls.from_points((0.0, 1.5), (0.01, 0.5), 2.0)
+    assert math.isfinite(curve(0.005))
+
+
+def test_line_with_extreme_slope_is_refused_by_apply_changes():
+    from custom_components.vtherm_setpoint_curve.changes import ChangeError, apply_changes  # noqa: PLC0415
+
+    with pytest.raises(ChangeError) as err:
+        apply_changes(
+            Settings(),
+            {"curve_type": "line", "gap_1": 0.0, "gap_2": 1e-308, "offset_1": 20.0, "offset_2": 0.0, "max_offset": 20.0},
+            central=True,
+        )
+    assert err.value.code == "curve_same_gap"

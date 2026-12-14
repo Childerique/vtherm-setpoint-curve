@@ -436,6 +436,27 @@ describe("disposition : panneaux", () => {
     window.localStorage.clear();
   });
 
+  it("panneau intérieur agrandi puis correction éteinte : il revient en demi-largeur", async () => {
+    window.localStorage.clear();
+    const { card } = await renderCentral();
+    field(card, "indoor_enabled").change(true);
+    await wait(PREVIEW_DELAY_MS + 50);
+    await settle(card);
+    panelButton(card, "indoor", "layout-wide").click();
+    await settle(card);
+    const indoor = () => card.shadowRoot?.querySelector('[data-panel="indoor"]');
+    expect(indoor()?.classList.contains("wide")).toBe(true);
+    field(card, "indoor_enabled").change(false);
+    await settle(card);
+    expect(indoor()?.classList.contains("wide")).toBe(false);
+    // Rallumée : agrandi comme avant (le choix est gardé).
+    field(card, "indoor_enabled").change(true);
+    await wait(PREVIEW_DELAY_MS + 50);
+    await settle(card);
+    expect(indoor()?.classList.contains("wide")).toBe(true);
+    window.localStorage.clear();
+  });
+
   it("correction intérieure éteinte : le panneau ne montre que son interrupteur", async () => {
     const { card } = await renderCentral();
     const indoor = card.shadowRoot?.querySelector('[data-panel="indoor"]');

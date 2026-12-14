@@ -64,6 +64,11 @@ CURVE_LOGISTIC_RANGE = "logistic_offset_range"
 CURVE_NOT_DECREASING = "not_decreasing"  # le décalage n'est pas plus petit pour un écart plus grand
 CURVE_UNKNOWN_TYPE = "unknown_type"  # type de courbe inconnu
 
+#: Écart minimal entre les deux points (°C). Plus près, ils comptent comme le
+#: même écart : la pente serait gigantesque (ou infinie en virgule flottante)
+#: et la courbe n'aurait plus de sens. Les entités ont un pas de 0,1 °C.
+MIN_GAP_DISTANCE = 0.01
+
 #: Les types de courbe (valeur enregistrée dans les réglages).
 CURVE_LINE = "line"
 CURVE_LOGISTIC = "logistic"
@@ -126,7 +131,7 @@ class LogisticCurve:
 
         # On trie les points par écart croissant : (g1, y1) a le plus petit écart.
         (g1, y1), (g2, y2) = sorted((p1, p2))
-        if g1 == g2:
+        if abs(g2 - g1) < MIN_GAP_DISTANCE:
             raise CurveError(CURVE_SAME_GAP)
         if max_offset <= 0:
             raise CurveError(CURVE_OFFSET_RANGE)
@@ -135,10 +140,18 @@ class LogisticCurve:
         if y1 <= y2:
             raise CurveError(CURVE_NOT_DECREASING)
 
-        a1 = max_offset / y1 - 1.0
-        a2 = max_offset / y2 - 1.0
-        k = (math.log(a2) - math.log(a1)) / (g2 - g1)
-        x0 = g1 - math.log(a1) / k
+        # Des points extrêmement proches peuvent donner, en virgule flottante,
+        # une pente nulle ou infinie : la courbe serait fausse. On le refuse.
+        try:
+            a1 = max_offset / y1 - 1.0
+            a2 = max_offset / y2 - 1.0
+            k = (math.log(a2) - math.log(a1)) / (g2 - g1)
+            x0 = g1 - math.log(a1) / k
+        except (ZeroDivisionError, OverflowError, ValueError) as err:
+            raise CurveError(CURVE_NOT_FINITE) from err
+        if k == 0:
+            raise CurveError(CURVE_NOT_FINITE)
+        _check_finite(k, x0)
         return cls(max_offset, k, x0)
 
     def __call__(self, gap: float) -> float:
@@ -173,12 +186,19 @@ class LineCurve:
         """
         _check_finite(*p1, *p2, max_offset)
         (g1, y1), (g2, y2) = p1, p2
-        if g1 == g2:
+        if abs(g2 - g1) < MIN_GAP_DISTANCE:
             raise CurveError(CURVE_SAME_GAP)
         if max_offset <= 0 or not (0 <= y1 <= max_offset and 0 <= y2 <= max_offset):
             raise CurveError(CURVE_OFFSET_RANGE)
-        slope = (y2 - y1) / (g2 - g1)
-        return cls(max_offset, slope, y1 - slope * g1)
+        # Deux écarts extrêmement proches (1e-308...) donneraient une pente
+        # infinie et une courbe fausse : refusé comme une valeur non numérique.
+        try:
+            slope = (y2 - y1) / (g2 - g1)
+            intercept = y1 - slope * g1
+        except (ZeroDivisionError, OverflowError) as err:
+            raise CurveError(CURVE_NOT_FINITE) from err
+        _check_finite(slope, intercept)
+        return cls(max_offset, slope, intercept)
 
     def __call__(self, gap: float) -> float:
         """Décalage (toujours entre 0 et M) pour un écart donné."""
