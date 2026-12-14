@@ -154,6 +154,17 @@ export function fieldLabel(field: string): string | undefined {
   return key === undefined ? undefined : t(key);
 }
 
+/**
+ * Une petite flèche cliquable (vers le bas : ouvert ; vers la droite : fermé),
+ * à gauche d'un titre. label : ce que fait le clic (lu par les lecteurs
+ * d'écran et affiché au survol).
+ */
+function chevron(down: boolean, label: string, onClick: () => void, className: string): TemplateResult {
+  return html`<button type="button" class="chevron ${className} ${down ? "down" : "right"}" title=${label} aria-label=${label} @click=${onClick}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"></path></svg>
+  </button>`;
+}
+
 /** La disposition des panneaux, retenue par le navigateur. */
 export interface Layout {
   /** Les panneaux agrandis sur toute la largeur (« outdoor », « indoor »). */
@@ -261,22 +272,64 @@ export abstract class CurveCardBase extends LitElement {
           display: none;
         }
       }
-      .panel-head {
+      /* Titre du panneau, avec sa flèche à gauche. */
+      .panel-head,
+      .panel-settings-head {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 4px 8px;
+        gap: 4px;
+      }
+      .panel-head {
         border-bottom: 1px solid var(--divider-color);
         margin: 8px 0 4px;
       }
       .panel-head h3 {
         margin: 8px 0;
+        font-size: 1.1rem;
       }
-      .panel-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
+      /* « Réglages » : un niveau en dessous du titre du panneau. */
+      .panel-settings-head {
+        margin: 12px 0 4px;
+      }
+      .panel-settings-head h4 {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 500;
+        color: var(--secondary-text-color);
+      }
+      .panel-settings {
+        padding-left: 12px;
+        border-left: 2px solid var(--divider-color);
+        margin-left: 13px;
+      }
+      .chevron {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: var(--primary-color);
+        cursor: pointer;
+      }
+      .chevron:hover {
+        background: var(--secondary-background-color);
+      }
+      .chevron:focus-visible {
+        outline: 2px solid var(--primary-color);
+      }
+      .chevron svg {
+        width: 24px;
+        height: 24px;
+        fill: currentColor;
+        transition: transform 0.15s;
+      }
+      .chevron.down svg {
+        transform: rotate(90deg);
       }
       .panel .chart {
         margin: 4px 0 8px;
@@ -963,23 +1016,30 @@ export abstract class CurveCardBase extends LitElement {
     </div>`;
   }
 
-  /** Un panneau : titre et boutons, contenu (graphique), puis ses réglages s'ils sont affichés. */
+  /**
+   * Un panneau : une flèche et le titre (la flèche agrandit le panneau sur
+   * toute la largeur : vers le bas en demi-largeur, vers la droite agrandi),
+   * le graphique, puis « Réglages » avec sa propre flèche (vers le bas :
+   * réglages affichés ; vers la droite : masqués).
+   */
   private _panel(key: string, title: string, top: TemplateResult, settings: TemplateResult | undefined): TemplateResult {
     const wide = this._layout.wide.includes(key);
     const hidden = this._layout.hidden.includes(key);
     return html`<section class="panel ${wide ? "wide" : ""}" data-panel=${key}>
       <div class="panel-head">
+        ${chevron(!wide, t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key), "layout-wide")}
         <h3>${title}</h3>
-        <div class="panel-actions">
-          ${button(t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key), { className: "layout-wide" })}
-          ${settings === undefined
-            ? nothing
-            : button(t(hidden ? "layout.show_settings" : "layout.hide_settings"), () => this._toggleLayout("hidden", key), {
-                className: "layout-settings",
-              })}
-        </div>
       </div>
-      ${top} ${settings === undefined || hidden ? nothing : html`<div class="panel-settings">${settings}</div>`}
+      <div class="panel-body">
+        ${top}
+        ${settings === undefined
+          ? nothing
+          : html`<div class="panel-settings-head">
+                ${chevron(!hidden, t(hidden ? "layout.show_settings" : "layout.hide_settings"), () => this._toggleLayout("hidden", key), "layout-settings")}
+                <h4>${t("layout.settings")}</h4>
+              </div>
+              ${hidden ? nothing : html`<div class="panel-settings">${settings}</div>`}`}
+      </div>
     </section>`;
   }
 
