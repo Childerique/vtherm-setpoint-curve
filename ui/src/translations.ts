@@ -64,7 +64,7 @@ export const en = {
   "section.rounding": "Rounding",
   "field.hysteresis.label": "Rounding hysteresis",
   "field.hysteresis.helper":
-    "Avoids sending setpoint changes to the air conditioner too often, which would start it up for nothing. The setpoint is rounded to the step of the air conditioner; the previous value is kept until the computed value goes this far beyond the middle between two steps. 0 = no hysteresis (plain rounding).",
+    "Avoids sending setpoint changes to the air conditioner too often, which would start it up for nothing. The setpoint is rounded to the step of the air conditioner; the previous value is kept until the computed value goes this far beyond the middle between two steps. 0 = no hysteresis (plain rounding). Only used to shift the setpoint: in temperature mode (advanced settings of each thermostat), the setpoint is not changed and no hysteresis is needed.",
 
   // Correction intérieure
   "section.indoor": "Indoor correction",
@@ -306,7 +306,7 @@ export const en = {
   "send_mode.temperature": "Inject a corrected room temperature",
   "send_mode.setpoint.helper": "The setpoint sent to the air conditioner is shifted (default).",
   "send_mode.temperature.helper":
-    "The setpoint is not changed. The rounding and its hysteresis do not apply to the temperature (rounded to 0.1).",
+    "The setpoint is not changed, so no hysteresis is needed: the temperature is simply rounded to 0.1, and the rounding hysteresis setting is not used.",
   "field.temperature_targets.label": "Entities to update",
   "field.temperature_targets.helper": "number or input_number entities that pass the room temperature to the air conditioner.",
   "field.temperature_keepalive.label": "Resend every",
@@ -362,7 +362,7 @@ const fr = {
   "section.rounding": "Arrondi",
   "field.hysteresis.label": "Hystérésis d'arrondi",
   "field.hysteresis.helper":
-    "Évite d'envoyer trop souvent des changements de consigne au climatiseur, qui le mettraient en route pour rien. La consigne est arrondie au pas du climatiseur ; l'ancienne valeur est gardée tant que la valeur calculée ne dépasse pas le milieu entre deux pas d'au moins cette quantité. 0 = pas d'hystérésis (arrondi simple).",
+    "Évite d'envoyer trop souvent des changements de consigne au climatiseur, qui le mettraient en route pour rien. La consigne est arrondie au pas du climatiseur ; l'ancienne valeur est gardée tant que la valeur calculée ne dépasse pas le milieu entre deux pas d'au moins cette quantité. 0 = pas d'hystérésis (arrondi simple). Ne sert qu'à décaler la consigne : en mode température (paramètres avancés de chaque thermostat), la consigne n'est pas modifiée et l'hystérésis n'a pas lieu d'être.",
 
   "section.indoor": "Correction intérieure",
   "field.indoor_enabled.label": "Corriger avec la température de la pièce",
@@ -592,7 +592,7 @@ const fr = {
   "send_mode.temperature": "Injecter une température de pièce corrigée",
   "send_mode.setpoint.helper": "La consigne envoyée au climatiseur est décalée (par défaut).",
   "send_mode.temperature.helper":
-    "La consigne n'est pas modifiée. L'arrondi et son hystérésis ne s'appliquent pas à la température (arrondie à 0,1).",
+    "La consigne n'est pas modifiée, donc plus besoin d'hystérésis : la température est simplement arrondie à 0,1, et le réglage de l'hystérésis d'arrondi ne sert pas.",
   "field.temperature_targets.label": "Entités à mettre à jour",
   "field.temperature_targets.helper": "Entités number ou input_number qui transmettent la température de la pièce au climatiseur.",
   "field.temperature_keepalive.label": "Renvoi régulier",

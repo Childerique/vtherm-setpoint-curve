@@ -98,7 +98,7 @@ Les réglages de courbe (centraux ou propres à un thermostat) :
 | Courbe point 2 : écart / décalage | 15 °C → 0,5 °C | Second point (droite et courbe en S). |
 | Courbe formule | `2 - 0.1 * x` | Ta formule (type « formule »). |
 | Courbe décalage maximal | 2 °C | Le décalage reste entre 0 et cette valeur. |
-| Courbe hystérésis d'arrondi | 0,1 °C | Évite d'envoyer trop souvent des changements de consigne au climatiseur (voir plus bas). **0 = pas d'hystérésis** (arrondi simple). |
+| Courbe hystérésis d'arrondi | 0,1 °C | Évite d'envoyer trop souvent des changements de consigne au climatiseur (voir plus bas). **0 = pas d'hystérésis** (arrondi simple). Inutile en mode température (la consigne n'y est pas modifiée). |
 | Courbe correction intérieure | éteint | Module le décalage selon la température de la pièce. |
 | … correction intérieure : type | Droite | Courbe du facteur : droite, courbe en S ou formule (voir plus bas). |
 | … correction intérieure : gain | 0,5 /°C | Sensibilité de la correction (droite et courbe en S). |
@@ -283,7 +283,9 @@ d'action**, ou paramètres avancés du tableau de bord) :
   écart entre sa consigne et « sa » température qu'avec la consigne décalée. Exemple : consigne 20,
   pièce 19, décalage 1 → le climatiseur reçoit 20 comme température de pièce, comme s'il avait reçu
   une consigne de 19 ;
-- pas d'arrondi au pas du climatiseur ni d'hystérésis : la température est arrondie à 0,1.
+- **plus besoin d'hystérésis** : elle servait à ne pas changer trop souvent la consigne du
+  climatiseur, qui n'est plus modifiée. La température est simplement arrondie à 0,1, sans arrondi
+  au pas du climatiseur ; le réglage « hystérésis d'arrondi » ne sert pas pour ce thermostat.
 
 Cette température part par deux chemins, à combiner si besoin :
 

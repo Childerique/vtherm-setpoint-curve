@@ -611,7 +611,7 @@ describe("paramètres avancés : décaler la consigne ou injecter une températu
     field(card, "temperature_targets").change(["number.clim_salon_temp"]);
     field(card, "temperature_keepalive").change(5);
     await settle(card);
-    expect((field(card, "send_mode") as unknown as { helper: string }).helper).toContain("The setpoint is not changed.");
+    expect((field(card, "send_mode") as unknown as { helper: string }).helper).toContain("The setpoint is not changed, so no hysteresis is needed");
     await wait(PREVIEW_DELAY_MS + 50);
     expect(plugin.messages.at(-1)).toMatchObject({
       type: "vtherm_setpoint_curve/preview",
