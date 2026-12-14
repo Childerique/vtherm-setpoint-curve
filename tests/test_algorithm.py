@@ -455,6 +455,9 @@ def test_apply_changes_indoor_curve():
     with pytest.raises(ChangeError) as err:
         apply_changes(base, {"indoor_enabled": True, "indoor_curve_type": "formula", "indoor_formula": "1 -"}, central=True)
     assert err.value.code == "curve_formula_unexpected_end" and err.value.field == "indoor_formula"
+    # Seuls les détails de la formule, pas les points de la courbe extérieure.
+    assert err.value.details["position"] == 4
+    assert not {"gap_1", "offset_1", "gap_2", "offset_2", "max_offset"} & err.value.details.keys()
     # Fausse et qui ne sert pas (autre type, ou correction éteinte) : la dernière
     # formule valide est gardée.
     kept = apply_changes(base, {"indoor_formula": "1 -"}, central=True)

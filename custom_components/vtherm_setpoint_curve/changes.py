@@ -95,13 +95,19 @@ def curve_change_error(settings: Settings) -> ChangeError | None:
     error = settings.curve_error()
     if error is None:
         return None
-    details: dict[str, Any] = {
-        "gap_1": settings.gap_1,
-        "offset_1": settings.offset_1,
-        "gap_2": settings.gap_2,
-        "offset_2": settings.offset_2,
-        "max_offset": settings.max_offset,
-    }
+    # Les points de la courbe extérieure n'ont rien à voir avec une erreur de
+    # la courbe du facteur intérieur : seuls les détails de sa formule.
+    details: dict[str, Any] = (
+        {}
+        if error.indoor
+        else {
+            "gap_1": settings.gap_1,
+            "offset_1": settings.offset_1,
+            "gap_2": settings.gap_2,
+            "offset_2": settings.offset_2,
+            "max_offset": settings.max_offset,
+        }
+    )
     if error.formula_error is not None:
         details.update(error.formula_error.as_dict())
     field = None
