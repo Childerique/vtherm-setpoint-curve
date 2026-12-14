@@ -67,7 +67,7 @@ export const en = {
   "field.indoor_enabled.helper":
     "Multiplies the shift by a factor that depends on the gap between the setpoint and the room. Room below the setpoint (heating): smaller shift, to warm the room faster.",
   "field.indoor_curve_type.label": "Factor curve",
-  "indoor_type.line": "Straight line (gain)",
+  "indoor_type.line": "Straight line",
   "indoor_type.logistic": "S curve",
   "indoor_type.formula": "My own formula",
   "indoor_type.line.helper": "Factor = 1 − gain × indoor gap, kept between the minimum and the maximum factor.",
@@ -104,7 +104,10 @@ export const en = {
   "chart.legend.handles": "Points",
   "chart.legend.max": "Maximum shift",
   "chart.dashed_help":
-    "Dotted: the curve of each thermostat, multiplied by its current indoor factor — the shift it really gets with the current room temperature. Where curves overlap, their colours alternate.",
+    "Dotted: the curve of each thermostat, multiplied by its current indoor factor — the shift it really gets with the current room temperature. They are drawn under the curve: hide it to see them.",
+  "chart.same_curves": "Same line, one hidden under the other: {groups}.",
+  "chart.same_curves_and": " and ",
+  "chart.same_curves_sep": "; ",
   "chart.inverted_help":
     "The shift is subtracted from the setpoint when heating, hence the negative values; when cooling, it is added.",
   "chart.marker_no_value": "{name}: gap {gap} °C → no value",
@@ -321,7 +324,7 @@ const fr = {
   "field.indoor_enabled.helper":
     "Multiplie le décalage par un facteur qui dépend de l'écart entre la consigne et la pièce. Pièce sous la consigne (chauffage) : décalage plus petit, pour la chauffer plus vite.",
   "field.indoor_curve_type.label": "Courbe du facteur",
-  "indoor_type.line": "Droite (gain)",
+  "indoor_type.line": "Droite",
   "indoor_type.logistic": "Courbe en S",
   "indoor_type.formula": "Ma propre formule",
   "indoor_type.line.helper": "Facteur = 1 − gain × écart intérieur, gardé entre le facteur minimal et le maximal.",
@@ -357,7 +360,10 @@ const fr = {
   "chart.legend.handles": "Points",
   "chart.legend.max": "Décalage maximal",
   "chart.dashed_help":
-    "En pointillé : la courbe de chaque thermostat, multipliée par son facteur intérieur du moment — le décalage qu'il reçoit vraiment avec la température actuelle de sa pièce. Là où des courbes se superposent, leurs couleurs alternent.",
+    "En pointillé : la courbe de chaque thermostat, multipliée par son facteur intérieur du moment — le décalage qu'il reçoit vraiment avec la température actuelle de sa pièce. Elles sont dessinées sous la courbe : masque-la pour les voir.",
+  "chart.same_curves": "Même tracé, l'une cachée sous l'autre : {groups}.",
+  "chart.same_curves_and": " et ",
+  "chart.same_curves_sep": " ; ",
   "chart.inverted_help":
     "Le décalage est retiré de la consigne en chauffage, d'où les valeurs négatives ; en climatisation, il est ajouté.",
   "chart.marker_no_value": "{name} : écart {gap} °C → pas de valeur",

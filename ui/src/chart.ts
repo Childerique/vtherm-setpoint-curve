@@ -12,9 +12,10 @@
  *   intérieur, valeur arrondie envoyée) sous le graphique ;
  * - quand la correction intérieure est activée, en pointillé, la courbe de
  *   chaque thermostat multipliée par son facteur du moment : ce qu'il reçoit
- *   vraiment selon l'écart, avec la température actuelle de sa pièce. Des
- *   courbes qui se superposent alternent leurs couleurs le long du tracé :
- *   aucune ne disparaît sous une autre ;
+ *   vraiment selon l'écart, avec la température actuelle de sa pièce. Ces
+ *   courbes sont dessinées sous la courbe principale : masquer celle-ci (ou
+ *   une autre courbe) laisse voir celles du dessous. Une note sous le
+ *   graphique dit quelles courbes ont exactement le même tracé ;
  * - d'autres courbes pleines (un thermostat qui a ses propres réglages) ;
  * - le décalage maximal (ligne pointillée), s'il est dans le cadre.
  *
@@ -122,20 +123,36 @@ export interface DrawnCurve {
   readonly dashed: boolean;
 }
 
-/** Longueur d'un trait des courbes en pointillé. */
-export const DASH = 7;
+/** Deux tracés identiques (mêmes points, mêmes trous) ? */
+function samePoints(a: Points, b: Points): boolean {
+  return (
+    a.length === b.length &&
+    a.every(([gap, offset], index) => {
+      const other = b[index];
+      if (other === undefined || Math.abs(other[0] - gap) > 1e-9) {
+        return false;
+      }
+      return offset === null || other[1] === null ? offset === other[1] : Math.abs(other[1] - offset) < 1e-9;
+    })
+  );
+}
 
 /**
- * Le pointillé de la courbe numéro `index` parmi `count` courbes en pointillé
- * affichées. Seule, une courbe a un pointillé simple. À plusieurs, chacune a
- * un trait sur `count`, décalé : là où elles se superposent, leurs couleurs
- * alternent le long du tracé, et aucune ne cache les autres.
+ * Les groupes de courbes qui ont exactement le même tracé (au moins deux
+ * courbes par groupe), dans l'ordre des courbes. Sert à le dire sous le
+ * graphique : une courbe dessinée sous une autre identique ne se voit pas.
  */
-export function dashPattern(index: number, count: number): { dasharray: string; dashoffset: number } {
-  if (count <= 1) {
-    return { dasharray: `${DASH} 5`, dashoffset: 0 };
+export function sameCurves(curves: readonly DrawnCurve[]): DrawnCurve[][] {
+  const groups: DrawnCurve[][] = [];
+  for (const curve of curves) {
+    const group = groups.find((existing) => existing[0] !== undefined && samePoints(existing[0].points, curve.points));
+    if (group === undefined) {
+      groups.push([curve]);
+    } else {
+      group.push(curve);
+    }
   }
-  return { dasharray: `${DASH} ${DASH * (count - 1)}`, dashoffset: index === 0 ? 0 : -DASH * index };
+  return groups.filter((group) => group.length > 1);
 }
 
 export interface DrawnMarker {
@@ -723,20 +740,20 @@ export class SetpointCurveChart extends LitElement {
         ${this._renderMarkers(g, drawn.markers.filter((marker) => this._shown(marker.key)))}
         ${this._shown(KEY_HANDLES) ? model.handles.map((handle, index) => this._renderHandle(g, handle, index)) : nothing}
       </svg>
-      ${this.compact ? nothing : this._renderLegend(g, model, drawn.markers)}
+      ${this.compact ? nothing : this._renderLegend(g, model, drawn.markers, drawn.curves)}
     `;
   }
 
-  /** Les courbes affichées. Les pointillés sont numérotés entre eux (voir dashPattern). */
+  /**
+   * Les courbes affichées. La courbe principale est dessinée en dernier, donc
+   * par-dessus : une courbe de thermostat identique est cachée dessous, et
+   * réapparaît quand on masque la courbe principale.
+   */
   private _renderCurves(g: Geometry, curves: readonly DrawnCurve[]): SVGTemplateResult[] {
-    const dashed = curves.filter((curve) => curve.dashed);
-    return curves.flatMap((curve) => {
+    const ordered = [...curves.filter((curve) => curve.key !== KEY_CURVE), ...curves.filter((curve) => curve.key === KEY_CURVE)];
+    return ordered.flatMap((curve) => {
       const css = curve.key === KEY_CURVE ? "curve" : curve.dashed ? "dashed" : "other";
-      let style = curve.key === KEY_CURVE ? "" : `stroke: ${curve.color};`;
-      if (curve.dashed) {
-        const pattern = dashPattern(dashed.indexOf(curve), dashed.length);
-        style += ` stroke-dasharray: ${pattern.dasharray}; stroke-dashoffset: ${pattern.dashoffset};`;
-      }
+      const style = curve.key === KEY_CURVE ? "" : `stroke: ${curve.color}`;
       return curvePaths(g, curve.points).map((path) => svg`<path class=${css} style=${style} d=${path}></path>`);
     });
   }
@@ -847,8 +864,21 @@ export class SetpointCurveChart extends LitElement {
     `;
   }
 
+  /** Les courbes affichées qui ont le même tracé (l'une cache l'autre) : dit lesquelles. */
+  private _renderSameCurves(model: ChartModel, curves: readonly DrawnCurve[]): TemplateResult | typeof nothing {
+    const names = new Map(model.markers.map((marker) => [thermostatKey(marker.uid), marker.name]));
+    const label = (curve: DrawnCurve): string =>
+      curve.key === KEY_CURVE ? (model.baseLabel ?? t("chart.legend.curve")) : (names.get(curve.key) ?? curve.key);
+    const groups = sameCurves(curves.filter((curve) => this._shown(curve.key)));
+    if (groups.length === 0) {
+      return nothing;
+    }
+    const text = groups.map((group) => group.map(label).join(t("chart.same_curves_and"))).join(t("chart.same_curves_sep"));
+    return html`<p class="note">${t("chart.same_curves", { groups: text })}</p>`;
+  }
+
   /** La légende cliquable, puis la description de chaque thermostat affiché. */
-  private _renderLegend(g: Geometry, model: ChartModel, markers: readonly DrawnMarker[]): TemplateResult {
+  private _renderLegend(g: Geometry, model: ChartModel, markers: readonly DrawnMarker[], curves: readonly DrawnCurve[]): TemplateResult {
     const chip = (key: string, label: string, swatch: TemplateResult): TemplateResult => html`<button
       class="chip"
       type="button"
@@ -875,6 +905,7 @@ export class SetpointCurveChart extends LitElement {
             ${shownMarkers.map((marker) => html`<li style="--marker-color: ${marker.color}">${this._markerText(marker.marker)}</li>`)}
           </ul>`}
       ${markers.some(withCurve) ? html`<p class="note">${t("chart.dashed_help")}</p>` : nothing}
+      ${this._renderSameCurves(model, curves)}
       ${model.inverted === true ? html`<p class="note">${t("chart.inverted_help")}</p>` : nothing}
       ${!g.showMax && model.maxOffset > 0
         ? html`<p class="note">${t("chart.max_outside", { value: this._format(model.maxOffset) })}</p>`

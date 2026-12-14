@@ -2,12 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   SetpointCurveChart,
-  dashPattern,
   describeMarker,
   describeShort,
   drawing,
   geometry,
   placeLabels,
+  sameCurves,
   valueAt,
   yOf,
 } from "../src/chart.js";
@@ -204,14 +204,21 @@ describe("graphique 0.8 : axe négatif, courbes superposées, noms", () => {
     expect(curves[2]?.points).toEqual(model().points);
   });
 
-  it("des pointillés superposés alternent leurs couleurs", () => {
-    expect(dashPattern(0, 1)).toEqual({ dasharray: "7 5", dashoffset: 0 });
-    const patterns = [0, 1, 2].map((index) => dashPattern(index, 3));
-    expect(patterns.map((pattern) => pattern.dasharray)).toEqual(["7 14", "7 14", "7 14"]);
-    expect(patterns.map((pattern) => pattern.dashoffset)).toEqual([0, -7, -14]);
+  it("dit quelles courbes ont le même tracé", () => {
+    const markers = [
+      { uid: "a", name: "A", gap: 5, offset: 1.5, factor: 1, final_offset: 1.5, enabled: true },
+      { uid: "b", name: "B", gap: 5, offset: 1.5, factor: 0.5, final_offset: 0.75, enabled: true },
+      { uid: "c", name: "C", gap: 5, offset: 1.5, factor: 0.5, final_offset: 0.75, enabled: true },
+      { uid: "d", name: "D", gap: 5, offset: 1.5, factor: 0.8, final_offset: 1.2, enabled: true },
+    ];
+    const { curves } = drawing(model({ markers, thermostatCurves: true }));
+    expect(sameCurves(curves).map((group) => group.map((curve) => curve.key))).toEqual([
+      ["curve", "t:a"],
+      ["t:b", "t:c"],
+    ]);
   });
 
-  it("masquer une courbe laisse voir celle qui était dessous", async () => {
+  it("la courbe passe par-dessus ; la masquer laisse voir celles du dessous", async () => {
     window.localStorage.clear();
     const markers = [
       { uid: "a", name: "A", gap: 5, offset: 1.5, factor: 1, final_offset: 1.5, enabled: true },
@@ -221,17 +228,22 @@ describe("graphique 0.8 : axe négatif, courbes superposées, noms", () => {
     Object.assign(chart, { language: "en", storageKey: "overlap", model: model({ markers, thermostatCurves: true }) });
     document.body.append(chart);
     await settle(chart);
-    const dashed = () => [...(chart.shadowRoot?.querySelectorAll("path.dashed") ?? [])].map((path) => path.getAttribute("style") ?? "");
-    expect(dashed()).toHaveLength(2);
-    expect(dashed()[1]).toContain("stroke-dashoffset: -7");
-    // Masquer la courbe principale et A : B reste, avec un pointillé simple.
+    const paths = () => [...(chart.shadowRoot?.querySelectorAll("path") ?? [])].map((path) => path.getAttribute("class"));
+    // Les pointillés d'abord, la courbe en dernier (par-dessus), sans alternance de couleurs.
+    expect(paths()).toEqual(["dashed", "dashed", "curve"]);
+    expect(chart.shadowRoot?.querySelector("path.dashed")?.getAttribute("style")).toBe("stroke: var(--accent-color, #ff9800)");
+    const note = () => [...(chart.shadowRoot?.querySelectorAll(".note") ?? [])].map((p) => p.textContent?.trim()).join(" | ");
+    expect(note()).toContain("Same line, one hidden under the other: Curve and A and B.");
+    // Masquer la courbe principale : A et B restent ; masquer A : B reste.
     const chips = [...(chart.shadowRoot?.querySelectorAll(".chip") ?? [])] as HTMLButtonElement[];
     chips.find((chip) => chip.textContent?.trim() === "Curve")?.click();
+    await settle(chart);
+    expect(paths()).toEqual(["dashed", "dashed"]);
+    expect(note()).toContain("Same line, one hidden under the other: A and B.");
     chips.find((chip) => chip.textContent?.trim() === "A")?.click();
     await settle(chart);
-    expect(chart.shadowRoot?.querySelectorAll("path.curve")).toHaveLength(0);
-    expect(dashed()).toHaveLength(1);
-    expect(dashed()[0]).toContain("stroke-dasharray: 7 5");
+    expect(paths()).toEqual(["dashed"]);
+    expect(note()).not.toContain("Same line");
   });
 
   it("les noms ne se chevauchent pas, même pour des points au même endroit", () => {

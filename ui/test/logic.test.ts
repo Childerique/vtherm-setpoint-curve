@@ -201,7 +201,7 @@ describe("unité des températures", () => {
 describe("résumé des réglages : correction intérieure", () => {
   it("donne le type de courbe du facteur, ou sa formule", () => {
     const line = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true }, String);
-    expect(line.at(-1)).toBe("Indoor correction: Straight line (gain), gain 1, factor between 0 and 2");
+    expect(line.at(-1)).toBe("Indoor correction: Straight line, gain 1, factor between 0 and 2");
     const logistic = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true, indoor_curve_type: "logistic" }, String);
     expect(logistic.at(-1)).toBe("Indoor correction: S curve, gain 1, factor between 0 and 2");
     const formula = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true, indoor_curve_type: "formula", indoor_formula: "0.5" }, String);
