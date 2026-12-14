@@ -19,18 +19,25 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Mapping
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from typing import Any
 
-from .algorithm import COOL, HEAT, Settings, compute, gap_for, indoor_gap_for
+from homeassistant.helpers import entity_registry as er
+
+from .algorithm import COOL, HEAT, Settings, compute, corrected_temperature, gap_for, indoor_gap_for, vt_send_transform
 from .changes import ChangeError, apply_changes, curve_change_error
 from .const import (
     ATTR_HVAC_MODE,
     ATTR_INDOOR,
     ATTR_OUTDOOR,
     ATTR_VTHERM_SETPOINT,
+    CORRECTED_SENSOR_KEY,
+    CURVE_TYPE_OPTIONS,
+    DOMAIN,
     NUMBER_PARAMS,
-    SELECT_PARAMS,
+    SEND_MODE_OPTIONS,
+    SEND_TEMPERATURE,
+    TEMPERATURE_TARGET_DOMAINS,
 )
 from .curve import CURVE_FORMULA, CurveError
 from .formula import help_catalog
@@ -67,6 +74,7 @@ class DashboardMixin:
         Assistant (ils sont enregistrés en °C, voir units.py).
         """
         scale = temperature_scale(self.hass)
+        registry = er.async_get(self.hass)
         thermostats: dict[str, Any] = {}
         for uid, tr in self.thermostats.items():
             diagnostic = tr.diagnostic
@@ -75,6 +83,10 @@ class DashboardMixin:
                 "settings": record_to_display(asdict(tr.settings), scale),
                 "effective": record_to_display(asdict(self.effective(tr)), scale),
                 "diagnostic": {"value": diagnostic.value, "attributes": diagnostic.attributes()},
+                # Depuis la 0.9 : la température corrigée (voir injection.py), et
+                # l'identifiant de son capteur (pour s'y abonner depuis un appareil).
+                "injection": {"value": tr.injection.value, "attributes": tr.injection.attributes()},
+                "corrected_entity": registry.async_get_entity_id("sensor", DOMAIN, f"{uid}_{CORRECTED_SENSOR_KEY}"),
             }
         limits: dict[str, Any] = {}
         for p in NUMBER_PARAMS:
@@ -84,7 +96,9 @@ class DashboardMixin:
             "central": record_to_display(shared_record(self.central.settings), scale),
             "thermostats": thermostats,
             "limits": limits,
-            "curve_types": list(SELECT_PARAMS[0].options),
+            "curve_types": list(CURVE_TYPE_OPTIONS),
+            "send_modes": list(SEND_MODE_OPTIONS),
+            "target_domains": list(TEMPERATURE_TARGET_DOMAINS),
             "formula_help": help_catalog(),
             "outdoor": {
                 "sensor": self.outdoor_sensor,
@@ -165,8 +179,9 @@ class DashboardMixin:
         for tr in concerned:
             if not isinstance(tr, ThermostatRuntime):
                 continue
-            # Réglages de ce thermostat avec cet aperçu (son interrupteur à lui).
-            marker = self._preview_marker(tr, replace(settings, enabled=tr.settings.enabled) if target.is_central else settings)
+            # Réglages de ce thermostat avec cet aperçu (ses réglages propres à
+            # lui : interrupteur, mode d'action...).
+            marker = self._preview_marker(tr, tr.settings.with_central(settings) if target.is_central else settings)
             if marker is not None:
                 markers.append(marker)
 
@@ -262,7 +277,12 @@ class DashboardMixin:
         Sans demande de VT pour l'instant, seul l'écart du dernier calcul est
         connu. None si l'écart n'est pas connu non plus.
         """
-        base: dict[str, Any] = {"uid": thermostat_runtime.uid, "name": thermostat_runtime.name, "enabled": settings.enabled}
+        base: dict[str, Any] = {
+            "uid": thermostat_runtime.uid,
+            "name": thermostat_runtime.name,
+            "enabled": settings.enabled,
+            "send_mode": settings.send_mode,
+        }
         thermostat = find_vtherm_entity(self.hass, thermostat_runtime.uid)
         prepared = (
             self._prepare(thermostat, *thermostat_runtime.last_request)
@@ -292,7 +312,12 @@ class DashboardMixin:
             "indoor": inputs.indoor,
             "indoor_gap": round(indoor_gap_for(inputs.mode, inputs.setpoint, inputs.indoor), 2) if inputs.indoor is not None else None,
             "requested": inputs.requested,
+            # La température de la pièce envoyée au climatiseur (capteur
+            # « température corrigée ») : la réelle en mode consigne.
+            "corrected": inputs.indoor,
         }
+        if settings.send_mode == SEND_TEMPERATURE:
+            return self._temperature_marker(settings, inputs, details)
         try:
             result = compute(settings, inputs, previous)
         except CurveError:
@@ -307,6 +332,34 @@ class DashboardMixin:
             # pour ce thermostat : VT envoie sa propre consigne.
             "sent": result.received if settings.enabled else None,
             "held": result.held_by_hysteresis,
+        }
+
+    def _temperature_marker(self, settings: Settings, inputs: Any, details: dict[str, Any]) -> dict[str, Any]:
+        """La situation d'un thermostat en mode « température » (voir injection.py).
+
+        La consigne n'est pas modifiée : le climatiseur reçoit la valeur de VT.
+        Le décalage s'applique à la température de la pièce envoyée (corrected).
+        Courbe éteinte pour ce thermostat : la température réelle.
+        """
+        scale = inputs.scale
+        try:
+            curve_offset = settings.curve()(gap_for(inputs.mode, inputs.setpoint, inputs.outdoor) / scale) * scale
+            correction = (
+                corrected_temperature(settings, inputs.mode, inputs.setpoint, inputs.outdoor, inputs.indoor, scale)
+                if inputs.indoor is not None
+                else None
+            )
+        except CurveError:
+            return {**details, "offset": None}
+        factor = correction.indoor_factor if correction is not None else 1.0
+        return {
+            **details,
+            "offset": round(curve_offset, 4),
+            "factor": round(factor, 4),
+            "final_offset": round(curve_offset * factor, 4),
+            "sent": vt_send_transform(inputs.requested, inputs.path) if settings.enabled else None,
+            "held": False,
+            "corrected": correction.value if correction is not None and settings.enabled else inputs.indoor,
         }
 
     def _current_gap(self, thermostat_runtime: ThermostatRuntime) -> float | None:

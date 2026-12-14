@@ -26,6 +26,8 @@ import type { PropertyValues, TemplateResult } from "lit";
 import {
   CENTRAL,
   CURVE_TYPES,
+  SEND_MODES,
+  TARGET_DOMAINS,
   fetchPreview,
   fetchSnapshot,
   isPreview,
@@ -35,7 +37,7 @@ import {
 import type { Changes, CurveSettings, IndoorPreview, Limit, Marker, Preview, Problem, Snapshot } from "./api.js";
 import { describeShort } from "./chart.js";
 import type { ChartMarker, ChartModel, HandleChange, HandleLimits } from "./chart.js";
-import { alert, button, controlStyles, inlineSwitch, isDefined, numberField, selectField, textField } from "./controls.js";
+import { alert, button, controlStyles, entityListField, inlineSwitch, isDefined, numberField, selectField, textField } from "./controls.js";
 import { pluginSignature } from "./entities.js";
 import {
   editedValues,
@@ -96,7 +98,11 @@ const NUMBER_LABELS: Readonly<Record<string, MessageKey>> = {
   indoor_gain: "field.indoor_gain.label",
   factor_min: "field.factor_min.label",
   factor_max: "field.factor_max.label",
+  temperature_keepalive: "field.temperature_keepalive.label",
 };
+
+/** Les réglages de la section « Paramètres avancés » d'un thermostat (depuis la 0.9). */
+export const ADVANCED_FIELDS = ["send_mode", "temperature_targets", "temperature_keepalive"] as const;
 
 /**
  * L'écart intérieur d'un thermostat : consigne − pièce en chauffage, pièce −
@@ -149,6 +155,8 @@ export function fieldLabel(field: string): string | undefined {
     indoor_formula: "field.indoor_formula.label",
     enabled: "field.enabled.label",
     use_central: "field.use_central.label",
+    send_mode: "field.send_mode.label",
+    temperature_targets: "field.temperature_targets.label",
   };
   const key = keys[field];
   return key === undefined ? undefined : t(key);
@@ -159,7 +167,7 @@ export function fieldLabel(field: string): string | undefined {
  * à gauche d'un titre. label : ce que fait le clic (lu par les lecteurs
  * d'écran et affiché au survol).
  */
-function chevron(down: boolean, label: string, onClick: () => void, className: string): TemplateResult {
+export function chevron(down: boolean, label: string, onClick: () => void, className: string): TemplateResult {
   return html`<button type="button" class="chevron ${className} ${down ? "down" : "right"}" title=${label} aria-label=${label} @click=${onClick}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"></path></svg>
   </button>`;
@@ -182,6 +190,8 @@ export interface Layout {
   readonly wide: readonly string[];
   /** Les panneaux dont les réglages sont masqués. */
   readonly hidden: readonly string[];
+  /** Les sections fermées par défaut que l'on a ouvertes (« advanced »). */
+  readonly open: readonly string[];
 }
 
 /** La disposition retenue par le navigateur (rien de particulier s'il refuse ou n'a rien retenu). */
@@ -191,9 +201,9 @@ export function loadLayout(key: string): Layout {
     const parsed: unknown = raw === null ? {} : JSON.parse(raw);
     const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
     const record = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
-    return { wide: list(record["wide"]), hidden: list(record["hidden"]) };
+    return { wide: list(record["wide"]), hidden: list(record["hidden"]), open: list(record["open"]) };
   } catch {
-    return { wide: [], hidden: [] };
+    return { wide: [], hidden: [], open: [] };
   }
 }
 
@@ -386,6 +396,33 @@ export abstract class CurveCardBase extends LitElement {
       }
       .panel .chart {
         margin: 4px 0 8px;
+      }
+      /* Paramètres avancés : fermés par défaut, sous les panneaux. */
+      .advanced {
+        margin-top: 16px;
+        border-top: 1px solid var(--divider-color);
+      }
+      .advanced-head {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .advanced-head h3 {
+        margin: 8px 0;
+      }
+      .advanced-body {
+        padding-left: 12px;
+        border-left: 2px solid var(--divider-color);
+        margin-left: 13px;
+      }
+      .advanced-help p {
+        color: var(--secondary-text-color);
+        font-size: 0.875rem;
+        margin: 0 0 8px;
+      }
+      .advanced-help code {
+        font-family: var(--code-font-family, monospace);
+        overflow-wrap: anywhere;
       }
       .summary-table .groups th {
         text-align: center;
@@ -589,7 +626,7 @@ export abstract class CurveCardBase extends LitElement {
     this._saveProblem = undefined;
     this._saved = false;
     this._empty = new Set();
-    this._layout = { wide: [], hidden: [] };
+    this._layout = { wide: [], hidden: [], open: [] };
   }
 
   // --- ce que chaque écran précise -----------------------------------------
@@ -1111,8 +1148,11 @@ export abstract class CurveCardBase extends LitElement {
     </section>`;
   }
 
-  /** Agrandit / réduit un panneau, ou affiche / masque ses réglages ; le navigateur le retient. */
-  private _toggleLayout(kind: "wide" | "hidden", key: string): void {
+  /**
+   * Agrandit / réduit un panneau, affiche / masque ses réglages, ouvre / ferme
+   * une section fermée par défaut ; le navigateur le retient.
+   */
+  protected _toggleLayout(kind: "wide" | "hidden" | "open", key: string): void {
     const list = this._layout[kind];
     const next = list.includes(key) ? list.filter((item) => item !== key) : [...list, key];
     this._layout = { ...this._layout, [kind]: next };
@@ -1397,21 +1437,102 @@ export abstract class CurveCardBase extends LitElement {
     return html`<details class="help"><summary>${t("help.title")}</summary>${content}</details>`;
   }
 
+  // --- les paramètres avancés d'un thermostat (depuis la 0.9) ---------------------
+
+  /** Les paramètres avancés sont-ils ouverts ? (Fermés par défaut ; le navigateur s'en souvient.) */
+  protected get advancedOpen(): boolean {
+    return this._layout.open.includes("advanced");
+  }
+
+  /**
+   * La section « Paramètres avancés » d'un thermostat, fermée par défaut :
+   * décaler la consigne ou injecter une température de pièce corrigée, les
+   * entités qui reçoivent cette température, le renvoi régulier, et une aide
+   * courte. Ces réglages sont propres au thermostat : modifiables même quand
+   * il suit les réglages centraux.
+   */
+  protected renderAdvanced(hass: Hass, snapshot: Snapshot, uid: string, values: Values, editable: boolean): TemplateResult {
+    const open = this.advancedOpen;
+    return html`<section class="advanced" data-section="advanced">
+      <div class="advanced-head">
+        ${chevron(open, t(open ? "advanced.hide" : "advanced.show"), () => this._toggleLayout("open", "advanced"), "layout-advanced")}
+        <h3>${t("advanced.title")}</h3>
+      </div>
+      ${open ? html`<div class="advanced-body">${this._renderAdvancedBody(hass, snapshot, uid, values, editable)}</div>` : nothing}
+    </section>`;
+  }
+
+  private _renderAdvancedBody(hass: Hass, snapshot: Snapshot, uid: string, values: Values, editable: boolean): TemplateResult {
+    const mode = values["send_mode"] === "temperature" ? "temperature" : "setpoint";
+    const saved = values["temperature_targets"];
+    const targets = Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : [];
+    // Le capteur auquel un appareil peut s'abonner : son identifiant, en code.
+    const entity = snapshot.thermostats[uid]?.corrected_entity;
+    const sensor = typeof entity === "string" && entity !== "" ? html`<code>${entity}</code>` : t("advanced.sensor_name");
+    const marker = "\u0001";
+    const [before = "", after = ""] = t("advanced.help.how", { entity: marker }).split(marker);
+    return html`
+      <div class="advanced-help">
+        <p>${t("advanced.help.principle")}</p>
+        <p>${before}${sensor}${after}</p>
+        <p>${t("advanced.help.real")}</p>
+      </div>
+      ${selectField({
+        hass,
+        key: "send_mode",
+        label: t("field.send_mode.label"),
+        helper: t(keyOr(`send_mode.${mode}.helper`, "send_mode.setpoint.helper")),
+        disabled: !editable,
+        error: this.problemFor("send_mode"),
+        value: mode,
+        options: (snapshot.send_modes ?? SEND_MODES).map((value) => ({ value, label: t(keyOr(`send_mode.${value}`, "send_mode.setpoint")) })),
+        onChange: (value) => this.propose({ send_mode: value }),
+      })}
+      ${entityListField({
+        hass,
+        key: "temperature_targets",
+        label: t("field.temperature_targets.label"),
+        helper: t("field.temperature_targets.helper"),
+        disabled: !editable,
+        error: this.problemFor("temperature_targets"),
+        value: targets,
+        domains: snapshot.target_domains ?? TARGET_DOMAINS,
+        onChange: (value) => this.propose({ temperature_targets: value }),
+      })}
+      ${this.renderNumber(
+        hass,
+        snapshot,
+        values,
+        "temperature_keepalive",
+        t("field.temperature_keepalive.label"),
+        editable,
+        t("field.temperature_keepalive.helper"),
+      )}
+      <div class="advanced-help">
+        <p>${t("advanced.help.keepalive")}</p>
+        <p>${t("advanced.help.vt_sync")}</p>
+      </div>
+    `;
+  }
+
   // --- le résumé de chaque thermostat ------------------------------------------
 
   /**
    * Le tableau résumé, en tête de page : pour chaque thermostat, les
    * températures (demandée, pièce, extérieur), le calcul (écart, courbe, et
    * avec la correction intérieure l'écart intérieur et le facteur, puis le
-   * décalage) et la consigne envoyée (avant arrondi, envoyée). Calculé par le
-   * plugin avec les réglages affichés (aperçu). Les décalages sont signés :
-   * − retiré de la consigne (chauffage), + ajouté (clim).
+   * décalage) et ce qu'il envoie au climatiseur (consigne avant arrondi,
+   * consigne envoyée, et depuis la 0.9 la température de pièce envoyée).
+   * Calculé par le plugin avec les réglages affichés (aperçu). Les décalages
+   * sont signés : − retiré de la consigne (chauffage), + ajouté (clim) ; en
+   * mode température, ils s'appliquent à la pièce, dans l'autre sens.
    */
   protected renderSummaryTable(title: string, markers: readonly Marker[], indoor: boolean): TemplateResult | typeof nothing {
     if (markers.length === 0) {
       return nothing;
     }
     const cell = (value: unknown): string => (typeof value === "number" ? this.format(value) : t("table.none"));
+    const temperatureMode = (marker: Marker): boolean => marker.send_mode === "temperature";
     const signed = (value: unknown, marker: Marker): string => {
       if (typeof value !== "number") {
         return t("table.none");
@@ -1419,7 +1540,10 @@ export abstract class CurveCardBase extends LitElement {
       if (Math.abs(value) < 0.005) {
         return this.format(0);
       }
-      return `${marker.mode === "cool" ? "+" : "−"}${this.format(Math.abs(value))}`;
+      // Consigne : − en chauffage, + en clim. Température de la pièce (mode
+      // température) : l'inverse.
+      const minus = (marker.mode === "cool") === temperatureMode(marker);
+      return `${minus ? "−" : "+"}${this.format(Math.abs(value))}`;
     };
     const sent = (marker: Marker): string => {
       if (marker.enabled === false) {
@@ -1428,6 +1552,7 @@ export abstract class CurveCardBase extends LitElement {
       return `${cell(marker.sent)}${marker.held === true ? "*" : ""}`;
     };
     const held = markers.some((marker) => marker.enabled !== false && marker.held === true);
+    const anyTemperatureMode = markers.some(temperatureMode);
     return html`
       <h3>${title}</h3>
       <div class="table-wrap">
@@ -1437,7 +1562,7 @@ export abstract class CurveCardBase extends LitElement {
               <th></th>
               <th colspan="3">${t("table.group.temperatures")}</th>
               <th colspan=${indoor ? 5 : 3} class="group-start">${t("table.group.calculation")}</th>
-              <th colspan="2" class="group-start">${t("table.group.result")}</th>
+              <th colspan="3" class="group-start">${t("table.group.result")}</th>
             </tr>
             <tr>
               <th>${t("table.thermostat")}</th>
@@ -1450,6 +1575,7 @@ export abstract class CurveCardBase extends LitElement {
               <th>${t("table.final")}</th>
               <th class="group-start">${t("table.unrounded")}</th>
               <th>${t("table.sent")}</th>
+              <th>${t("table.sent_room")}</th>
             </tr>
           </thead>
           <tbody>
@@ -1465,12 +1591,17 @@ export abstract class CurveCardBase extends LitElement {
                 <td><strong>${signed(marker.final_offset, marker)}</strong></td>
                 <td class="group-start">${cell(marker.unrounded)}</td>
                 <td><strong>${sent(marker)}</strong></td>
+                <td>${temperatureMode(marker) ? html`<strong>${cell(marker.corrected)}</strong>` : cell(marker.corrected)}</td>
               </tr>`,
             )}
           </tbody>
         </table>
       </div>
-      <p class="table-note">${t("table.sign_note")}${held ? html`<br />${t("table.held_note")}` : nothing}</p>
+      <p class="table-note">
+        ${t("table.sign_note")}${anyTemperatureMode ? html`<br />${t("table.temperature_note")}` : nothing}${held
+          ? html`<br />${t("table.held_note")}`
+          : nothing}
+      </p>
     `;
   }
 
@@ -1508,6 +1639,20 @@ export abstract class CurveCardBase extends LitElement {
       }
     } else if (typeof diagnostic.value === "number") {
       details.push(html`<div class="detail">${t("now.sent", { value: this.format(diagnostic.value) })}</div>`);
+    }
+    // La température de pièce envoyée (0.9) : en mode température, ou quand des
+    // entités la reçoivent.
+    const injection = snapshot.thermostats[uid]?.injection;
+    if (injection !== undefined && typeof injection.value === "number") {
+      const extra = injection.attributes;
+      const targets = extra["target_entities"];
+      if (extra["status"] === "corrected") {
+        details.push(
+          html`<div class="detail">${t("now.corrected", { value: this.format(injection.value), room: this.format(extra["indoor_temperature"]) })}</div>`,
+        );
+      } else if (extra["send_mode"] === "temperature" || (Array.isArray(targets) && targets.length > 0)) {
+        details.push(html`<div class="detail">${t("now.real", { value: this.format(injection.value) })}</div>`);
+      }
     }
     return html`<div class="now">
       <div class="title">${t("now.title")} · ${statusText(status)}</div>

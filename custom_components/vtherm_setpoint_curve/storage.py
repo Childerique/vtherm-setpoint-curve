@@ -23,6 +23,12 @@ Contenu du fichier (version 2) :
       "rounding_memory": {"<identifiant du VTherm>": {"conditions": [...], "value": 16.5}}
     }
 
+Depuis la 0.9, les réglages d'un thermostat contiennent aussi son mode
+d'action (send_mode), la liste des entités qui reçoivent la température
+corrigée (temperature_targets) et le renvoi régulier (temperature_keepalive).
+Un fichier plus ancien ne les a pas : ils prennent leur valeur par défaut
+(décaler la consigne, comme avant), sans changer la version du fichier.
+
 Quand un thermostat suit les réglages centraux, ses propres réglages de
 courbe ne servent pas. Quand il cesse de les suivre, il part d'une copie des
 réglages centraux du moment (voir changes.apply_changes) : la courbe ne change
@@ -44,7 +50,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
 from .algorithm import Settings
+from .changes import ChangeError, entity_list
 from .const import (
+    ENTITY_LIST_FIELDS,
     FORMULA_FIELDS,
     NUMBER_PARAMS,
     SELECT_PARAMS,
@@ -123,6 +131,13 @@ def settings_from_record(record: Any, base: Settings) -> Settings:
             # formule mal écrite est gardée telle quelle : la courbe est alors
             # signalée invalide, et l'utilisateur la corrige.
             values[name] = upgrade_legacy_formula(value) if name in FORMULA_FIELDS else value
+        elif name in ENTITY_LIST_FIELDS:
+            # Liste d'entités (depuis la 0.9) : gardée seulement si elle est
+            # valide en entier.
+            try:
+                values[name] = entity_list(name, value)
+            except ChangeError:
+                pass
         elif (
             name in _NUMBER_RANGES
             and isinstance(value, (int, float))
@@ -135,7 +150,7 @@ def settings_from_record(record: Any, base: Settings) -> Settings:
 
 
 def shared_record(settings: Settings) -> dict[str, Any]:
-    """Les réglages qui peuvent être centraux (sans enabled ni use_central)."""
+    """Les réglages qui peuvent être centraux (sans ceux propres au thermostat)."""
     return {name: value for name, value in asdict(settings).items() if name not in THERMOSTAT_ONLY_FIELDS}
 
 
@@ -237,8 +252,12 @@ class SettingsStore:
 
     @callback
     def set(self, uid: str, settings: Settings) -> None:
-        """Enregistre les réglages d'un VTherm (écriture quelques secondes plus tard)."""
-        self._records[uid] = asdict(settings)
+        """Enregistre les réglages d'un VTherm (écriture quelques secondes plus tard).
+
+        Les listes (entités de la température corrigée) sont enregistrées comme
+        des listes JSON.
+        """
+        self._records[uid] = {name: list(value) if isinstance(value, tuple) else value for name, value in asdict(settings).items()}
         self._schedule_save()
 
     @callback

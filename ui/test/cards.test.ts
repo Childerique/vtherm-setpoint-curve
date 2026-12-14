@@ -250,7 +250,8 @@ describe("calcul et correction intérieure", () => {
     );
     // Correction intérieure éteinte : pas de colonnes écart intérieur et facteur.
     // Décalages signés : − retiré de la consigne en chauffage.
-    expect(rows).toEqual([["Salon", "17.5", "17.5", "8", "9.5", "−1.05", "−1.05", "16.45", "16.5"]]);
+    // Dernière colonne : la température de pièce envoyée (la réelle en mode consigne).
+    expect(rows).toEqual([["Salon", "17.5", "17.5", "8", "9.5", "−1.05", "−1.05", "16.45", "16.5", "17.5"]]);
     // Sous le graphique, la description courte.
     const legend = card.shadowRoot?.querySelector("vtherm-setpoint-curve-chart")?.shadowRoot?.querySelector(".legend")?.textContent ?? "";
     expect(legend).toContain("Salon: gap 9.5 °C → shift 1.05 °C");
@@ -274,8 +275,9 @@ describe("calcul et correction intérieure", () => {
     const rows = [...(card.shadowRoot?.querySelectorAll("table.summary-table tbody tr") ?? [])].map((row) =>
       [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim()),
     );
-    expect(rows[0]).toEqual(["Salon", "25", "26", "31", "6", "+1.2", "+1.2", "26.2", "26*"]);
-    expect(rows[1]).toEqual(["Chambre", "19", "—", "9.5", "9.5", "−1", "−1", "18", "off"]);
+    // Plugin plus ancien que la 0.9 : pas de température de pièce envoyée.
+    expect(rows[0]).toEqual(["Salon", "25", "26", "31", "6", "+1.2", "+1.2", "26.2", "26*", "—"]);
+    expect(rows[1]).toEqual(["Chambre", "19", "—", "9.5", "9.5", "−1", "−1", "18", "off", "—"]);
     expect(card.shadowRoot?.querySelector(".table-note")?.textContent).toContain("* kept by the rounding hysteresis");
   });
 
@@ -293,7 +295,7 @@ describe("calcul et correction intérieure", () => {
     await wait(PREVIEW_DELAY_MS + 50);
     await settle(card);
     const row = [...(card.shadowRoot?.querySelectorAll("table.summary-table tbody td") ?? [])].map((cell) => cell.textContent?.trim());
-    expect(row).toEqual(["Salon", "18.5", "17.1", "9", "9.5", "−1.05", "1.4", "0.3", "−0.32", "18.19", "18"]);
+    expect(row).toEqual(["Salon", "18.5", "17.1", "9", "9.5", "−1.05", "1.4", "0.3", "−0.32", "18.19", "18", "—"]);
     // L'ancien bloc d'explication a disparu.
     expect(card.shadowRoot?.textContent).not.toContain("kept between 0 and 2: 0.3");
     const charts = [...(card.shadowRoot?.querySelectorAll("vtherm-setpoint-curve-chart") ?? [])] as (HTMLElement & {
@@ -411,6 +413,7 @@ describe("disposition : panneaux", () => {
     expect(JSON.parse(window.localStorage.getItem("vtherm-setpoint-curve:layout:central") ?? "{}")).toEqual({
       wide: ["outdoor"],
       hidden: ["outdoor"],
+      open: [],
     });
     // Un autre écran des réglages centraux reprend la disposition.
     const { card: other } = await renderCentral();
@@ -482,7 +485,7 @@ describe("réglages d'un thermostat", () => {
     expect(text).toContain("Sent to the air conditioner: 16.5 °C");
     // Le tableau résumé du thermostat, en tête.
     const row = [...(card.shadowRoot?.querySelectorAll("table.summary-table tbody td") ?? [])].map((cell) => cell.textContent?.trim());
-    expect(row).toEqual(["Salon", "17.5", "17.5", "8", "9.5", "−1.05", "−1.05", "16.45", "16.5"]);
+    expect(row).toEqual(["Salon", "17.5", "17.5", "8", "9.5", "−1.05", "−1.05", "16.45", "16.5", "17.5"]);
     expect(card.shadowRoot?.querySelector('[data-key="gap_1"]')).toBeNull();
     const chart = card.shadowRoot?.querySelector("vtherm-setpoint-curve-chart") as HTMLElement & { editable: boolean };
     expect(chart.editable).toBe(false);
@@ -570,3 +573,115 @@ describe("widget", () => {
     expect(text).toMatch(/16[.,]5/);
   });
 });
+
+describe("paramètres avancés : décaler la consigne ou injecter une température (0.9)", () => {
+  afterEach(() => window.localStorage.clear());
+
+  const advanced = (card: HTMLElement) => card.shadowRoot?.querySelector('[data-section="advanced"]');
+
+  it("fermés par défaut, sous les réglages ; ouverts, avec l'aide et le capteur à suivre ; le navigateur s'en souvient", async () => {
+    window.localStorage.clear();
+    const { card } = await renderThermostat();
+    const section = advanced(card);
+    expect(section?.textContent).toContain("Advanced settings");
+    expect(section?.querySelector('[data-key="send_mode"]')).toBeNull();
+    (section?.querySelector(".layout-advanced") as HTMLElement).click();
+    await settle(card);
+    const text = advanced(card)?.textContent ?? "";
+    expect(text).toContain("subscribes to the sensor sensor.salon_curve_corrected_temperature");
+    expect(advanced(card)?.querySelector("code")?.textContent).toBe("sensor.salon_curve_corrected_temperature");
+    expect(text).toContain("Synchronize device temperature");
+    expect(text).toContain("ESPHome: an interval block");
+    expect(field(card, "send_mode").value).toBe("setpoint");
+    expect(field(card, "temperature_targets").value).toEqual([]);
+    expect(field(card, "temperature_keepalive").value).toBe(0);
+    // Le sélecteur d'entités ne propose que number et input_number.
+    expect(field(card, "temperature_targets").selector).toEqual({
+      entity: { multiple: true, reorder: false, filter: [{ domain: ["number", "input_number"] }] },
+    });
+    expect(JSON.parse(window.localStorage.getItem("vtherm-setpoint-curve:layout:thermostat") ?? "{}")).toMatchObject({ open: ["advanced"] });
+    const { card: other } = await renderThermostat();
+    expect(advanced(other)?.querySelector('[data-key="send_mode"]')).not.toBeNull();
+  });
+
+  it("modifiables même quand le thermostat suit les réglages centraux, puis enregistrés", async () => {
+    window.localStorage.setItem("vtherm-setpoint-curve:layout:thermostat", JSON.stringify({ open: ["advanced"] }));
+    const { card, plugin } = await renderThermostat();
+    field(card, "send_mode").change("temperature");
+    field(card, "temperature_targets").change(["number.clim_salon_temp"]);
+    field(card, "temperature_keepalive").change(5);
+    await settle(card);
+    expect((field(card, "send_mode") as unknown as { helper: string }).helper).toContain("The setpoint is not changed.");
+    await wait(PREVIEW_DELAY_MS + 50);
+    expect(plugin.messages.at(-1)).toMatchObject({
+      type: "vtherm_setpoint_curve/preview",
+      changes: { send_mode: "temperature", temperature_targets: ["number.clim_salon_temp"], temperature_keepalive: 5 },
+    });
+    // La même liste qu'enregistrée : plus rien à enregistrer.
+    field(card, "temperature_targets").change([]);
+    await settle(card);
+    buttons(card)[1]?.click();
+    await settle(card);
+    expect(plugin.messages.find((m) => m["type"] === "vtherm_setpoint_curve/save")).toMatchObject({
+      changes: { send_mode: "temperature", temperature_keepalive: 5 },
+    });
+    expect((plugin.messages.find((m) => m["type"] === "vtherm_setpoint_curve/save")?.["changes"] as object) ?? {}).not.toHaveProperty(
+      "temperature_targets",
+    );
+  });
+
+  it("une entité refusée : le message sous la liste, ou en haut quand la section est fermée", async () => {
+    const { card, plugin } = await renderThermostat();
+    plugin.preview = () => ({
+      error: { code: "invalid_entity", field: "temperature_targets", details: { entity: "climate.salon", domains: "number, input_number" } },
+    });
+    (advanced(card)?.querySelector(".layout-advanced") as HTMLElement).click();
+    await settle(card);
+    field(card, "temperature_targets").change(["climate.salon"]);
+    await wait(PREVIEW_DELAY_MS + 50);
+    await settle(card);
+    const message = "“climate.salon” is not a number, input_number entity.";
+    expect(advanced(card)?.querySelector('[data-key="temperature_targets"] .field-error')?.textContent).toBe(message);
+    (advanced(card)?.querySelector(".layout-advanced") as HTMLElement).click();
+    await settle(card);
+    expect(card.shadowRoot?.textContent).toContain(`Entities to update: ${message}`);
+  });
+
+  it("le tableau et « En ce moment » en mode température", async () => {
+    const { card, hass, plugin } = await renderThermostat();
+    const settings = thermostatSettings({ send_mode: "temperature" });
+    const snapshot = makeSnapshot(settings);
+    const thermostat = snapshot.thermostats[THERMOSTAT_ID]!;
+    plugin.snapshot = {
+      ...snapshot,
+      thermostats: {
+        [THERMOSTAT_ID]: {
+          ...thermostat,
+          diagnostic: { value: 17.5, attributes: { status: "temperature_mode", corrected_temperature: 18.6 } },
+          injection: { value: 18.6, attributes: { status: "corrected", send_mode: "temperature", indoor_temperature: 17.5 } },
+        },
+      },
+    };
+    plugin.preview = () =>
+      makePreview({
+        markers: [
+          { uid: THERMOSTAT_ID, name: "Salon", enabled: true, gap: 9.5, mode: "heat", setpoint: 17.5, outdoor: 8, indoor: 17.5,
+            requested: 17.5, offset: 1.05, factor: 1, final_offset: 1.05, sent: 17.5, held: false, send_mode: "temperature", corrected: 18.55 },
+        ],
+      });
+    // Le capteur change : l'écran relit l'état et la courbe.
+    hass.setState("sensor.salon_curve_calculated_setpoint", "17.5", { status: "temperature_mode" });
+    Object.assign(card, { hass: { ...hass } });
+    await wait(500);
+    await settle(card);
+    const row = [...(card.shadowRoot?.querySelectorAll("table.summary-table tbody td") ?? [])].map((cell) => cell.textContent?.trim());
+    // Chauffage, mode température : le décalage s'ajoute à la pièce (+), la consigne reste celle de VT.
+    expect(row).toEqual(["Salon", "17.5", "17.5", "8", "9.5", "+1.05", "+1.05", "—", "17.5", "18.55"]);
+    expect(card.shadowRoot?.querySelector(".table-note")?.textContent).toContain("Temperature mode: the setpoint is not changed");
+    const text = card.shadowRoot?.textContent ?? "";
+    expect(text).toContain("Setpoint unchanged: the shift is applied to the room temperature sent");
+    expect(text).toContain("Sent to the air conditioner: 17.5 °C");
+    expect(text).toContain("Room temperature sent: 18.6 °C (real: 17.5 °C).");
+  });
+});
+

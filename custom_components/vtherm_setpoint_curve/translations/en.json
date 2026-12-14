@@ -68,6 +68,9 @@
       },
       "curve_indoor_factor_max": {
         "name": "Curve indoor correction: max factor"
+      },
+      "curve_temperature_keepalive": {
+        "name": "Curve corrected temperature: keepalive"
       }
     },
     "select": {
@@ -85,6 +88,13 @@
           "logistic": "S curve",
           "line": "Line",
           "formula": "Formula"
+        }
+      },
+      "curve_send_mode": {
+        "name": "Curve action mode",
+        "state": {
+          "setpoint": "Shift the setpoint",
+          "temperature": "Inject a corrected temperature"
         }
       }
     },
@@ -120,7 +130,8 @@
               "not_heating_or_cooling": "VTherm neither heating nor cooling",
               "no_outdoor_temperature": "No outdoor temperature",
               "invalid_curve": "Invalid curve",
-              "device_change": "Change made on the device, copied unchanged"
+              "device_change": "Change made on the device, copied unchanged",
+              "temperature_mode": "Setpoint unchanged: offset applied to the injected temperature"
             }
           },
           "hvac_mode": {
@@ -193,6 +204,9 @@
               "formula": "Formula"
             }
           },
+          "corrected_temperature": {
+            "name": "Corrected temperature"
+          },
           "outdoor_source": {
             "name": "Outdoor temperature source",
             "state": {
@@ -241,6 +255,96 @@
               "outdoor": "Outdoor curve",
               "indoor": "Indoor factor"
             }
+          },
+          "send_mode": {
+            "name": "Action mode",
+            "state": {
+              "setpoint": "Shift the setpoint",
+              "temperature": "Inject a corrected temperature"
+            }
+          }
+        }
+      },
+      "curve_corrected_temperature": {
+        "name": "Curve corrected temperature",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "corrected": "Corrected temperature",
+              "setpoint_mode": "Setpoint mode: real temperature",
+              "disabled": "Curve disabled: real temperature",
+              "not_heating_or_cooling": "VTherm neither heating nor cooling: real temperature",
+              "waiting": "Waiting for the setpoint: real temperature",
+              "no_outdoor_temperature": "No outdoor temperature: real temperature",
+              "invalid_curve": "Invalid curve: real temperature",
+              "no_room_temperature": "Room temperature unknown"
+            }
+          },
+          "hvac_mode": {
+            "name": "VTherm mode"
+          },
+          "vtherm_setpoint": {
+            "name": "VTherm setpoint"
+          },
+          "outdoor_temperature": {
+            "name": "Outdoor temperature"
+          },
+          "gap": {
+            "name": "Gap"
+          },
+          "curve_offset": {
+            "name": "Curve offset"
+          },
+          "indoor_factor": {
+            "name": "Indoor factor"
+          },
+          "indoor_temperature": {
+            "name": "Real room temperature"
+          },
+          "send_mode": {
+            "name": "Action mode",
+            "state": {
+              "setpoint": "Shift the setpoint",
+              "temperature": "Inject a corrected temperature"
+            }
+          },
+          "temperature_offset": {
+            "name": "Offset applied to the room"
+          },
+          "target_entities": {
+            "name": "Updated entities"
+          },
+          "keepalive_minutes": {
+            "name": "Keepalive (min, 0 = disabled)"
+          },
+          "curve_error": {
+            "name": "Curve error",
+            "state": {
+              "not_finite": "Not a number",
+              "same_gap": "Same gaps",
+              "offset_range": "Offset out of range",
+              "logistic_offset_range": "S curve: offset equal to 0 or to the maximum",
+              "not_decreasing": "S curve not decreasing",
+              "unknown_type": "Unknown curve type",
+              "formula_empty": "Formula: empty",
+              "formula_too_long": "Formula: too long",
+              "formula_too_deep": "Formula: too many nested parentheses",
+              "formula_unexpected_char": "Formula: character not allowed",
+              "formula_unexpected_token": "Formula: unexpected element",
+              "formula_unexpected_end": "Formula: incomplete",
+              "formula_missing_parenthesis": "Formula: unclosed parenthesis",
+              "formula_decimal_comma": "Formula: comma instead of a dot",
+              "formula_unknown_name": "Formula: unknown name",
+              "formula_unknown_function": "Formula: unknown function",
+              "formula_not_a_function": "Formula: this name is not a function",
+              "formula_missing_arguments": "Formula: function without parentheses",
+              "formula_argument_count": "Formula: wrong number of arguments",
+              "formula_division_by_zero": "Formula: division by zero",
+              "formula_math_domain": "Formula: impossible calculation",
+              "formula_overflow": "Formula: number too large",
+              "formula_not_finite": "Formula: result is not a number"
+            }
           }
         }
       }
@@ -261,6 +365,12 @@
     },
     "not_for_central": {
       "message": "This setting only exists for a thermostat."
+    },
+    "invalid_entity": {
+      "message": "Entity refused: '{entity}' is not a {domains} entity."
+    },
+    "too_many_entities": {
+      "message": "List refused: at most {max} entities."
     },
     "curve_not_finite": {
       "message": "Setting refused: the curve needs numbers."

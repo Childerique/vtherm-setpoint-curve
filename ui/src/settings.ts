@@ -30,8 +30,12 @@ export const SHARED_FIELDS = [
   "indoor_formula",
 ] as const;
 
-/** Les réglages qui n'existent que pour un thermostat. */
-export const THERMOSTAT_FIELDS = ["enabled", "use_central"] as const;
+/**
+ * Les réglages qui n'existent que pour un thermostat : ses deux interrupteurs
+ * et, depuis la 0.9, le mode d'action (mode, entités, renvoi régulier). Ils
+ * restent les siens même quand il suit les réglages centraux.
+ */
+export const THERMOSTAT_FIELDS = ["enabled", "use_central", "send_mode", "temperature_targets", "temperature_keepalive"] as const;
 
 export type Values = Readonly<Record<string, unknown>>;
 
@@ -45,9 +49,23 @@ export type Values = Readonly<Record<string, unknown>>;
  */
 export function baseValues(saved: Values, draft: Changes, central?: CurveSettings): Values {
   if (central !== undefined && saved["use_central"] === true && draft["use_central"] === false) {
-    return { ...central, enabled: saved["enabled"], use_central: false };
+    const own: Record<string, unknown> = {};
+    for (const field of THERMOSTAT_FIELDS) {
+      if (field in saved) {
+        own[field] = saved[field];
+      }
+    }
+    return { ...central, ...own, use_central: false };
   }
   return saved;
+}
+
+/** Deux valeurs de réglage égales ? (Les listes d'entités sont comparées élément par élément.) */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => item === b[index]);
+  }
+  return a === b;
 }
 
 /** Les valeurs affichées : les réglages enregistrés, avec le brouillon par-dessus. */
@@ -70,7 +88,7 @@ export function updateDraft(saved: Values, draft: Changes, changes: Changes, cen
   }
   const base = baseValues(saved, next, central);
   for (const [key, value] of Object.entries(next)) {
-    if (key !== "use_central" && base[key] === value) {
+    if (key !== "use_central" && sameValue(base[key], value)) {
       delete next[key];
     }
   }

@@ -26,7 +26,15 @@ export const CENTRAL_SETTINGS: CurveSettings = {
 };
 
 export function thermostatSettings(overrides: Partial<ThermostatSettings> = {}): ThermostatSettings {
-  return { ...CENTRAL_SETTINGS, enabled: true, use_central: true, ...overrides };
+  return {
+    ...CENTRAL_SETTINGS,
+    enabled: true,
+    use_central: true,
+    send_mode: "setpoint",
+    temperature_targets: [],
+    temperature_keepalive: 0,
+    ...overrides,
+  };
 }
 
 export function makeSnapshot(settings: ThermostatSettings = thermostatSettings(), central: CurveSettings = CENTRAL_SETTINGS): Snapshot {
@@ -36,7 +44,7 @@ export function makeSnapshot(settings: ThermostatSettings = thermostatSettings()
       [THERMOSTAT_ID]: {
         name: "Salon",
         settings,
-        effective: settings.use_central ? { ...central, enabled: settings.enabled, use_central: true } : settings,
+        effective: settings.use_central ? { ...settings, ...central, use_central: true } : settings,
         diagnostic: {
           value: 16.5,
           attributes: {
@@ -52,6 +60,11 @@ export function makeSnapshot(settings: ThermostatSettings = thermostatSettings()
             held_by_hysteresis: false,
           },
         },
+        injection: {
+          value: 17.5,
+          attributes: { status: "setpoint_mode", send_mode: "setpoint", indoor_temperature: 17.5, target_entities: [], keepalive_minutes: 0 },
+        },
+        corrected_entity: "sensor.salon_curve_corrected_temperature",
       },
     },
     limits: {
@@ -64,8 +77,11 @@ export function makeSnapshot(settings: ThermostatSettings = thermostatSettings()
       indoor_gain: { min: 0, max: 5, step: 0.05, unit: "/°C" },
       factor_min: { min: 0, max: 1, step: 0.05, unit: null },
       factor_max: { min: 1, max: 5, step: 0.05, unit: null },
+      temperature_keepalive: { min: 0, max: 1440, step: 1, unit: "min" },
     },
     curve_types: ["logistic", "line", "formula"],
+    send_modes: ["setpoint", "temperature"],
+    target_domains: ["number", "input_number"],
     formula_help: {
       variables: ["x"],
       constants: ["e", "pi"],
@@ -124,6 +140,8 @@ export function makePreview(overrides: Partial<Preview> = {}): Preview {
         unrounded: 16.45,
         sent: 16.5,
         held: false,
+        send_mode: "setpoint",
+        corrected: 17.5,
       },
     ],
     error: null,

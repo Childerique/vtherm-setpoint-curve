@@ -16,6 +16,7 @@ import {
   warningText,
 } from "../src/settings.js";
 import { summaryOf } from "../src/editor.js";
+import { toList } from "../src/controls.js";
 import { t, translations, useTemperatureUnit } from "../src/translations.js";
 import { CENTRAL_SETTINGS, THERMOSTAT_ID, makeHass, thermostatSettings } from "./helpers.js";
 
@@ -209,3 +210,36 @@ describe("résumé des réglages : correction intérieure", () => {
     expect(summaryOf(CENTRAL_SETTINGS, String).at(-1)).toBe("Indoor correction: off");
   });
 });
+
+describe("mode d'action et entités de la température corrigée (0.9)", () => {
+  it("restent propres au thermostat quand il suit ou quitte les réglages centraux", () => {
+    const saved = thermostatSettings({ send_mode: "temperature", temperature_targets: ["number.a"], temperature_keepalive: 5 });
+    const central = { ...CENTRAL_SETTINGS, gap_1: 12 };
+    // Suivre les réglages centraux n'efface pas ces réglages du brouillon.
+    expect(updateDraft(saved, {}, { send_mode: "setpoint" }, central)).toEqual({ send_mode: "setpoint" });
+    // Quitter les réglages centraux : copie des centraux, avec ses réglages à lui.
+    const values = editedValues(saved, { use_central: false }, central);
+    expect(values["gap_1"]).toBe(12);
+    expect(values["send_mode"]).toBe("temperature");
+    expect(values["temperature_targets"]).toEqual(["number.a"]);
+    expect(values["temperature_keepalive"]).toBe(5);
+  });
+
+  it("une liste revenue à la liste enregistrée sort du brouillon", () => {
+    const saved = thermostatSettings({ temperature_targets: ["number.a", "number.b"] });
+    expect(updateDraft(saved, {}, { temperature_targets: ["number.a", "number.b"] })).toEqual({});
+    expect(updateDraft(saved, {}, { temperature_targets: ["number.b", "number.a"] })).toEqual({ temperature_targets: ["number.b", "number.a"] });
+  });
+
+  it("lit une liste d'entités saisie à la main", () => {
+    expect(toList("number.a, input_number.b;number.c  ")).toEqual(["number.a", "input_number.b", "number.c"]);
+    expect(toList(["number.a", "", 3, " number.b "])).toEqual(["number.a", "number.b"]);
+    expect(toList(undefined)).toEqual([]);
+  });
+
+  it("traduit les nouveaux statuts et refus", () => {
+    expect(statusText("temperature_mode")).toBe("Setpoint unchanged: the shift is applied to the room temperature sent");
+    expect(problemText({ code: "too_many_entities", field: "temperature_targets", details: { max: 20 } }, "en")).toBe("At most 20 entities.");
+  });
+});
+

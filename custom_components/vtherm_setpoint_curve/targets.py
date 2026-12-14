@@ -6,6 +6,7 @@
 - ThermostatRuntime : un VTherm, avec ses réglages, son dernier diagnostic
   (le capteur) et la mémoire de l'hystérésis ;
 - Diagnostic : ce que publie le capteur de diagnostic ;
+- InjectionState : ce que publie le capteur « température corrigée » (0.9) ;
 - memory_conditions / path_from_conditions : les conditions enregistrées avec
   la mémoire de l'hystérésis.
 
@@ -87,6 +88,25 @@ class Diagnostic:
         return {ATTR_STATUS: self.status, **self.details}
 
 
+@dataclass(frozen=True)
+class InjectionState:
+    """Ce que publie le capteur « température corrigée » d'un thermostat (voir injection.py).
+
+    value : la température envoyée au climatiseur (corrigée en mode
+    « température », réelle sinon) ; None si la température de la pièce est
+    inconnue. status : un des STATUS_* de const.py (STATUS_CORRECTED quand la
+    correction est appliquée).
+    """
+
+    status: str
+    value: float | None = None
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    def attributes(self) -> dict[str, Any]:
+        """Les attributs du capteur, statut en premier."""
+        return {ATTR_STATUS: self.status, **self.details}
+
+
 class SettingsTarget:
     """Un ensemble de réglages modifiable : les réglages centraux, ou un thermostat.
 
@@ -150,6 +170,16 @@ class ThermostatRuntime(SettingsTarget):
         self.diagnostic = Diagnostic(STATUS_WAITING)
         self._last_logged: float | None = None
         self._warned: str | None = None  # dernier avertissement écrit (pour ne pas le répéter)
+        # Mode « température » (0.9, voir injection.py) : le dernier calcul de
+        # la température corrigée ; la dernière valeur envoyée à chaque entité
+        # de la liste ; les entités dont un problème d'envoi a déjà été signalé
+        # dans le journal ; de quoi arrêter le renvoi régulier (et sa durée,
+        # pour ne le relancer que si elle change).
+        self.injection = InjectionState(STATUS_WAITING)
+        self.injection_sent: dict[str, float] = {}
+        self.injection_warned: set[str] = set()
+        self.cancel_keepalive: Callable[[], None] | None = None
+        self.keepalive_minutes = 0.0
 
     # --- capteur de diagnostic -------------------------------------------
 
@@ -159,6 +189,21 @@ class ThermostatRuntime(SettingsTarget):
             return
         self.diagnostic = diagnostic
         self.notify()
+
+    def publish_injection(self, state: InjectionState) -> bool:
+        """Mémorise la température corrigée ; prévient les entités et renvoie True si elle a changé."""
+        if state == self.injection:
+            return False
+        self.injection = state
+        self.notify()
+        return True
+
+    def stop_keepalive(self) -> None:
+        """Arrête le renvoi régulier de la température corrigée."""
+        if self.cancel_keepalive is not None:
+            self.cancel_keepalive()
+            self.cancel_keepalive = None
+        self.keepalive_minutes = 0.0
 
     # --- journal -----------------------------------------------------------
 

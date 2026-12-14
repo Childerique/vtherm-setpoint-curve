@@ -5,6 +5,11 @@ Plugin pour **Versatile Thermostat** (VT 12 ou plus récent), pour les VTherm de
 entre la consigne et la température extérieure : plus il fait doux dehors par rapport à la consigne,
 plus le décalage est grand.
 
+Depuis la 0.9, il peut aussi, thermostat par thermostat, laisser la consigne telle quelle et
+appliquer le décalage à la **température de la pièce envoyée au climatiseur** (pour les climatiseurs
+qui acceptent une température extérieure à leur propre capteur : ESPHome, Tasmota…). Voir « Mode
+température » plus bas.
+
 ## Installation et mise à jour
 
 **Avec HACS (conseillé)** :
@@ -26,6 +31,11 @@ mettre à jour : cela effacerait ces réglages.
 Les écrans du tableau de bord VTherm sont déjà construits (`www/vtherm-setpoint-curve.js`) : rien à
 compiler. Ils apparaissent si le tableau de bord VTherm (`vtherm_dashboard`, version 0.4.0 ou plus
 récente) est installé. Sans lui, tout se règle avec les entités.
+
+**Mise à jour depuis la 0.8** : rien à faire, chaque thermostat reste en mode « décaler la
+consigne ». Trois entités apparaissent sur chaque VTherm : **Courbe mode d'action**, **Courbe
+température corrigée : renvoi régulier** et le capteur **Courbe température corrigée** (voir « Mode
+température »).
 
 **Mise à jour depuis la 0.6.2** : rien à faire, tes réglages enregistrés ne changent pas. Les
 nouveaux réglages par défaut (courbe en S, décalage maximal 2 °C) ne valent que pour une nouvelle
@@ -73,6 +83,11 @@ propres réglages :
     du thermostat sont indisponibles (grisés) : ce sont les réglages centraux qui servent. Éteint, le
     thermostat part d'une **copie des réglages centraux du moment** (rien ne change à cet instant),
     que tu ajustes ensuite pour lui seul.
+  - Depuis la 0.9, **Courbe mode d'action** (décaler la consigne, par défaut, ou injecter une
+    température corrigée) et **Courbe température corrigée : renvoi régulier** (minutes, 0 =
+    désactivé), plus la liste des entités qui reçoivent cette température (dans le tableau de bord
+    seulement). Ils restent propres au thermostat, même quand il suit les réglages centraux : voir
+    « Mode température ».
 
 Les réglages de courbe (centraux ou propres à un thermostat) :
 
@@ -90,7 +105,8 @@ Les réglages de courbe (centraux ou propres à un thermostat) :
 | … facteur min / facteur max | 0 / 1 | Limites du facteur de correction (1,5 avant la 0.8 : un réglage déjà enregistré est gardé). |
 | … correction intérieure : formule | `1 - 0.5 * x` | Ta formule du facteur (type « formule »), x = écart intérieur en °C. |
 
-Rubrique **Diagnostic** de chaque VTherm : **Courbe consigne calculée** (voir plus bas).
+Rubrique **Diagnostic** de chaque VTherm : **Courbe consigne calculée** (voir plus bas). Rubrique
+**Capteurs** : **Courbe température corrigée** (voir « Mode température »).
 
 Les réglages sont enregistrés dans le fichier `.storage/vtherm_setpoint_curve.settings` de Home
 Assistant. Ils sont gardés même si tu désactives une entité, et ils sont inclus dans les sauvegardes
@@ -175,16 +191,20 @@ Si le tableau de bord VTherm est installé, le plugin y ajoute :
   graphiques sont repliées sous « Lire le graphique ».
 - **Menu de chaque VTherm over_climate → Courbe de consigne** : l'état du dernier calcul et le
   tableau résumé du thermostat, ses deux interrupteurs, puis les graphiques et le résumé des réglages
-  centraux, ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
-- **Vue d'ensemble de chaque VTherm over_climate** : un widget avec la valeur envoyée et la courbe en
-  petit.
+  centraux, ou ses propres réglages. Tout en bas, les **Paramètres avancés**, fermés par défaut :
+  le mode d'action, les entités qui reçoivent la température corrigée, le renvoi régulier et une
+  aide courte (voir « Mode température »). Le menu indique « Central », « Désactivé » ou une coche.
+- **Vue d'ensemble de chaque VTherm over_climate** : un widget avec la valeur envoyée (et en mode
+  température, la température de pièce envoyée) et la courbe en petit.
 
 Le **tableau résumé** donne, pour chaque thermostat : les températures (demandée, pièce,
 extérieur), le calcul (écart, décalage de la courbe, et avec la correction intérieure l'écart
-intérieur et le facteur, puis le décalage final) et la consigne envoyée (avant arrondi, envoyée ; une
-étoile si elle est gardée par l'hystérésis). Les décalages sont signés : − retiré de la consigne en
-chauffage, + ajouté en climatisation. Tout est calculé avec les réglages affichés, avant même de les
-enregistrer.
+intérieur et le facteur, puis le décalage final) et ce qui est envoyé au climatiseur : la consigne
+(avant arrondi, envoyée ; une étoile si elle est gardée par l'hystérésis) et la température de pièce
+(la réelle en mode consigne, la corrigée en mode température). Les décalages sont signés : − retiré
+de la consigne en chauffage, + ajouté en climatisation ; en mode température, ils s'appliquent à la
+pièce dans l'autre sens (+ en chauffage, − en clim), et la consigne n'est pas modifiée. Tout est
+calculé avec les réglages affichés, avant même de les enregistrer.
 
 Le **premier graphique** montre le décalage selon l'écart extérieur, **vers le bas, en négatif** : il
 est retiré de la consigne en chauffage (en climatisation, il est ajouté). On y voit les deux points
@@ -192,9 +212,9 @@ est retiré de la consigne en chauffage (en climatisation, il est ajouté). On y
 actuelle de chaque thermostat concerné (une couleur chacun) et le décalage maximal. Sous le
 graphique, une ligne courte par thermostat : « Salon : écart 8,3 °C → décalage 0,78 °C ». Quand la
 correction intérieure est allumée, la courbe réelle de chaque thermostat est dessinée **en pointillé**
-(la courbe multipliée par son facteur, avec la température actuelle de sa pièce) ; des courbes qui se
-superposent alternent leurs couleurs, aucune ne disparaît sous une autre. Les noms des thermostats
-ne se chevauchent pas, même quand leurs points sont au même endroit.
+(la courbe multipliée par son facteur, avec la température actuelle de sa pièce), sous la courbe
+principale ; une note signale les tracés identiques, cachés l'un sous l'autre. Les noms des
+thermostats ne se chevauchent pas, même quand leurs points sont au même endroit.
 
 Le **second graphique**, dans le panneau de la correction intérieure (quand elle est allumée), montre le facteur selon
 l'écart intérieur, calculé par le plugin pour le type de courbe choisi, avec le point de chaque
@@ -250,6 +270,76 @@ Exemples avec les réglages par défaut (courbe en S, maximum 2 °C, pas de 0,5,
 | 20 | 5 | 15 | 0,5 | 19,5 | 19,5 |
 | 20 | −5 | 25 | 0,07 | 19,93 | 20,0 |
 
+## Mode température : injecter une température corrigée
+
+Certains climatiseurs acceptent qu'on leur donne la température de la pièce, à la place de celle de
+leur propre capteur (ESPHome, Tasmota, intégrations qui exposent une entité `number`…). Pour un
+thermostat en mode **« Injecter une température de pièce corrigée »** (entité **Courbe mode
+d'action**, ou paramètres avancés du tableau de bord) :
+
+- la **consigne n'est plus modifiée** : VT envoie la sienne ;
+- le décalage (le même calcul : courbe, correction intérieure) est appliqué à la **température de la
+  pièce** : **pièce + décalage en chauffage, pièce − décalage en clim**. Le climatiseur voit le même
+  écart entre sa consigne et « sa » température qu'avec la consigne décalée. Exemple : consigne 20,
+  pièce 19, décalage 1 → le climatiseur reçoit 20 comme température de pièce, comme s'il avait reçu
+  une consigne de 19 ;
+- pas d'arrondi au pas du climatiseur ni d'hystérésis : la température est arrondie à 0,1.
+
+Cette température part par deux chemins, à combiner si besoin :
+
+1. le capteur **Courbe température corrigée** du thermostat, toujours présent : l'appareil peut s'y
+   abonner (son identifiant est rappelé dans les paramètres avancés) ;
+2. les **entités à mettre à jour** (`number` ou `input_number`), choisies dans les paramètres
+   avancés : le plugin y écrit la valeur (service `set_value`) chaque fois qu'elle change, convertie
+   dans l'unité de l'entité et ramenée dans ses bornes (`min` / `max`).
+
+En **mode consigne**, ou quand la correction ne s'applique pas (courbe éteinte pour ce thermostat,
+VTherm arrêté, pas de température extérieure, courbe invalide…), c'est la **température réelle** de la
+pièce qui part par ces deux chemins : on peut changer de mode sans rien rebrancher, et le climatiseur
+ne garde jamais une température corrigée périmée.
+
+**Renvoi régulier** (entité **Courbe température corrigée : renvoi régulier**, en minutes, 0 =
+désactivé) : pour les climatiseurs qui reviennent à leur propre capteur s'ils ne reçoivent plus rien
+pendant un moment. Le plugin réécrit alors la valeur dans les entités de la liste, même inchangée
+(`set_value` transmet toujours la commande à l'appareil). Il n'atteint pas un appareil abonné au
+capteur : Home Assistant ne transmet à ESPHome que les changements d'état. Le renvoi se fait alors
+dans l'appareil lui-même. Exemple ESPHome avec un climatiseur Midea (l'action dépend de ton
+composant) :
+
+```yaml
+sensor:
+  - platform: homeassistant
+    id: temperature_corrigee
+    entity_id: sensor.salon_courbe_temperature_corrigee  # l'identifiant affiché dans les paramètres avancés
+    on_value:
+      then:
+        - midea_ac.follow_me:
+            temperature: !lambda "return x;"
+            beeper: false
+
+interval:
+  - interval: 5min  # renvoi régulier, même si la valeur n'a pas changé
+    then:
+      - midea_ac.follow_me:
+          temperature: !lambda "return id(temperature_corrigee).state;"
+          beeper: false
+```
+
+**Attention** : si la « Synchronisation de la température de l'appareil » de Versatile Thermostat
+est activée pour ce thermostat, désactive-la : elle écrirait elle aussi la température dans ce genre
+d'entité.
+
+La température corrigée est recalculée à chaque cycle de VT (en particulier quand la température de
+la pièce, la température extérieure, la consigne ou le mode changent), quand un réglage change, et
+quand l'entité de température extérieure choisie dans la configuration du plugin change.
+
+Le capteur **Courbe température corrigée** a pour état la température envoyée, et pour attributs :
+le statut (corrigée, mode consigne, courbe désactivée, VTherm à l'arrêt…), le mode d'action, la
+température réelle de la pièce, l'écart, le décalage de la courbe, le facteur intérieur, le décalage
+appliqué à la pièce, les entités mises à jour et le renvoi régulier. Une entité de la liste
+introuvable ou qui refuse la valeur est signalée une fois dans le journal ; la valeur lui est
+renvoyée au calcul suivant.
+
 ## Température extérieure
 
 Par ordre de priorité :
@@ -274,7 +364,8 @@ Sans aucune température extérieure, le plugin ne modifie rien et écrit un ave
   envoyé (sauf si VT a calculé une consigne pendant la fraction de seconde du rechargement : la
   bonne valeur est alors renvoyée aussitôt).
 - Éteindre l'interrupteur « Courbe de consigne » d'un thermostat renvoie sa consigne normale
-  10 secondes plus tard, comme pour les autres réglages. Supprimer ou désactiver l'intégration la
+  10 secondes plus tard, comme pour les autres réglages. Passer en mode température aussi (la
+  consigne n'est plus décalée) ; la température corrigée, elle, part tout de suite. Supprimer ou désactiver l'intégration la
   renvoie au prochain calcul de VT, au plus quelques minutes plus tard.
 
 ## Capteur de diagnostic « Courbe consigne calculée »
@@ -282,7 +373,8 @@ Sans aucune température extérieure, le plugin ne modifie rien et écrit un ave
 État : la consigne que le plugin demande à VT d'envoyer. Ses attributs (cliquer sur le capteur, puis
 « Attributs ») montrent tout le calcul :
 - le statut du plugin : appliquée, désactivée, VTherm à l'arrêt, pas de température extérieure,
-  courbe invalide… ;
+  courbe invalide, mode température (consigne non modifiée)… ;
+- le mode d'action et, en mode température, la température corrigée ;
 - le type de courbe et si le thermostat suit les réglages centraux ;
 - la consigne du VTherm et la valeur demandée par VT ;
 - la température extérieure et sa provenance, la température intérieure ;
@@ -326,8 +418,8 @@ logger:
 - Températures : les réglages du plugin (écarts, décalages, hystérésis, gain, température imposée)
   sont **toujours enregistrés en °C**. Avec Home Assistant en °F, ils sont affichés et saisis en °F
   (entités, tableau de bord, configuration) et convertis ; changer l'unité de Home Assistant ne
-  change donc pas la courbe. Les consignes et le capteur de diagnostic sont dans l'unité de Home
-  Assistant, comme dans VT. Les formules s'écrivent toujours en °C. Une température
+  change donc pas la courbe. Les consignes, le capteur de diagnostic et la température corrigée sont
+  dans l'unité de Home Assistant, comme dans VT. Les formules s'écrivent toujours en °C. Une température
   extérieure dans une autre unité (capteur ou météo en °F alors que HA est en °C, par exemple) est
   convertie. Une entité sans unité est supposée dans l'unité de HA ; une entité dont l'unité n'est
   pas une température (%...) n'est pas utilisée.
@@ -343,6 +435,7 @@ logger:
 | `runtime.py` | La mémoire du plugin : lien entre les entités, VT et le calcul. |
 | `entity_sync.py` | La création et la suppression des entités et des appareils du plugin (partie de `runtime.py`). |
 | `dashboard_data.py` | Les données des écrans du tableau de bord : état complet et aperçu (partie de `runtime.py`). |
+| `injection.py` | Le mode température : la température corrigée, son envoi aux entités et le renvoi régulier (partie de `runtime.py`). |
 | `targets.py` | Les réglages centraux et chaque thermostat (réglages, diagnostic, mémoire de l'hystérésis). |
 | `vtherm_access.py` | La lecture de Versatile Thermostat et de Home Assistant (températures, pas, bornes, liste des VTherm). |
 | `manager.py` | Ce que VT appelle avant d'envoyer une consigne. |

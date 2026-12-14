@@ -8,6 +8,9 @@ Ce fichier fait le lien entre quatre mondes :
   (websocket_api.py) ;
 - Versatile Thermostat (VT), qui demande la consigne à envoyer (manager.py) ;
 - le calcul pur (algorithm.py).
+Depuis la 0.9, un thermostat peut être en mode « température » : la consigne
+n'est plus modifiée, le décalage est appliqué à une température de pièce
+corrigée, envoyée au climatiseur (voir injection.py).
 
 Réglages centraux et réglages d'un thermostat : chaque thermostat a ses propres
 réglages, et un interrupteur « Utiliser les réglages centraux ». Quand il est
@@ -41,14 +44,15 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-from .algorithm import COOL, HEAT, Inputs, Settings, compute, indoor_gap_for, vt_send_transform
+from .algorithm import COOL, HEAT, Inputs, Settings, compute, corrected_temperature, indoor_gap_for, vt_send_transform
 from .changes import apply_changes
 from .const import (
     APPLY_DELAY_SEC,
     ATTACH_CHECK_DELAY_SEC,
+    ATTR_CORRECTED,
     ATTR_CURVE_ERROR,
     ATTR_CURVE_ERROR_POSITION,
     ATTR_CURVE_ERROR_SOURCE,
@@ -65,6 +69,7 @@ from .const import (
     ATTR_OFFSET,
     ATTR_OUTDOOR,
     ATTR_OUTDOOR_SOURCE,
+    ATTR_SEND_MODE,
     ATTR_SENT_PER_DEVICE,
     ATTR_STEP,
     ATTR_STEP_SOURCE,
@@ -78,6 +83,7 @@ from .const import (
     CONF_OUTDOOR_SENSOR,
     DOMAIN,
     FACTORY_NAME,
+    SEND_TEMPERATURE,
     SOURCE_FORCED,
     SOURCE_VTHERM,
     STATUS_DEVICE_CHANGE,
@@ -86,12 +92,14 @@ from .const import (
     STATUS_NO_OUTDOOR,
     STATUS_NOT_HEAT_COOL,
     STATUS_OK,
+    STATUS_TEMPERATURE_MODE,
     STATUS_WAITING,
     VT_CAUSE_UNDERLYING_TRACKING,
 )
 from .curve import CurveError
 from .dashboard_data import DashboardMixin
 from .entity_sync import EntityBuilder, EntitySyncMixin
+from .injection import InjectionMixin
 from .targets import CentralTarget, Diagnostic, SettingsTarget, ThermostatRuntime, memory_conditions, path_from_conditions
 from .units import (
     temperature_from_celsius,
@@ -134,18 +142,20 @@ def get_runtime(hass: HomeAssistant) -> PluginRuntime | None:
 # ---------------------------------------------------------------------------
 
 
-class PluginRuntime(EntitySyncMixin, DashboardMixin):
+class PluginRuntime(EntitySyncMixin, DashboardMixin, InjectionMixin):
     """Tout ce que le plugin garde en mémoire pendant que HA tourne.
 
     Il n'y en a qu'un (le plugin n'accepte qu'une entrée de configuration). Il
     est créé au chargement du plugin et rangé dans hass.data[DOMAIN].
 
-    Ses méthodes sont rangées dans trois fichiers :
+    Ses méthodes sont rangées dans quatre fichiers :
     - ici : les réglages, le calcul demandé par VT, l'application des
       modifications, le filet de sécurité au démarrage et l'arrêt ;
     - entity_sync.py (EntitySyncMixin) : la création et la suppression des
       entités et des appareils du plugin ;
-    - dashboard_data.py (DashboardMixin) : les données du tableau de bord.
+    - dashboard_data.py (DashboardMixin) : les données du tableau de bord ;
+    - injection.py (InjectionMixin) : la température corrigée (mode
+      « température ») et son envoi.
     """
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, store: SettingsStore) -> None:
@@ -183,6 +193,9 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         # Vérification programmée après le démarrage de HA (voir
         # async_schedule_attach_check), et de quoi l'annuler.
         self._cancel_attach_check: Callable[[], None] | None = None
+        # Abonnement aux changements de l'entité de température extérieure
+        # choisie dans la configuration du plugin (voir load_options).
+        self._cancel_outdoor_listener: Callable[[], None] | None = None
         self.load_options(entry)
 
     # --- réglages effectifs --------------------------------------------------
@@ -219,12 +232,34 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         self.forced_outdoor = as_number(conf.get(CONF_FORCED_OUTDOOR))
         for uid, thermostat_runtime in self.thermostats.items():
             self._forget_memory_if_changed(thermostat_runtime, before[uid], self.effective(thermostat_runtime))
+        self._listen_to_outdoor_sensor()
         if self.forced_outdoor is not None:
             _LOGGER.warning(
                 "Température extérieure imposée à %s °C pour tous les thermostats (mode test). "
                 "Vide le champ dans la configuration du plugin pour revenir au capteur.",
                 self.forced_outdoor,
             )
+
+    def _listen_to_outdoor_sensor(self) -> None:
+        """Suit l'entité de température extérieure choisie dans la configuration du plugin.
+
+        VT ne la connaît pas : un changement de cette entité ne relance pas son
+        calcul. La consigne suit au prochain cycle de VT, mais la température
+        corrigée (mode « température ») doit suivre tout de suite : elle est
+        recalculée à chaque changement.
+        """
+        if self._cancel_outdoor_listener is not None:
+            self._cancel_outdoor_listener()
+            self._cancel_outdoor_listener = None
+        if self.outdoor_sensor is None or self.forced_outdoor is not None:
+            return
+
+        @callback
+        def _outdoor_changed(_event: Event[EventStateChangedData]) -> None:
+            if self.ready:
+                self.async_update_all_injections()
+
+        self._cancel_outdoor_listener = async_track_state_change_event(self.hass, [self.outdoor_sensor], _outdoor_changed)
 
     def outdoor_temperature(self, thermostat: Any) -> tuple[float | None, str | None]:
         """Température extérieure à utiliser, et sa provenance.
@@ -292,6 +327,8 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         self._forget_memory_if_changed(target, before_value, self.effective(target))
         self.store.set(target.uid, new)
         target.notify()
+        # Mode d'action, entités de la liste, renvoi régulier (voir injection.py).
+        self.async_injection_settings_changed(target)
         self.async_request_update([target.uid])
 
     def _unrounded_value(self, thermostat_runtime: ThermostatRuntime, settings: Settings) -> float | None:
@@ -377,6 +414,9 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         self._report(thermostat_runtime, diagnostic)
         thermostat_runtime.sent_value = self._received(thermostat, requested, regulation_step, returned, diagnostic)
         thermostat_runtime.publish(diagnostic)
+        # La consigne ou le mode viennent peut-être de changer : la température
+        # corrigée aussi.
+        self.async_update_injection(thermostat_runtime, thermostat)
         return returned
 
     def _received(
@@ -424,12 +464,15 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         if isinstance(prepared, Diagnostic):
             return None, prepared
         inputs, details, step_source = prepared
+        details[ATTR_SEND_MODE] = settings.send_mode
         details[ATTR_CURVE_TYPE] = settings.curve_type
         details[ATTR_USE_CENTRAL] = settings.use_central
         if settings.indoor_enabled:
             details[ATTR_INDOOR_CURVE_TYPE] = settings.indoor_curve_type
         if inputs.indoor is not None:
             details[ATTR_INDOOR_GAP] = round(indoor_gap_for(inputs.mode, inputs.setpoint, inputs.indoor), 2)
+        if settings.send_mode == SEND_TEMPERATURE:
+            return None, self._temperature_mode_diagnostic(settings, inputs, details)
 
         # L'hystérésis ne s'applique que si les conditions n'ont pas changé
         # depuis le calcul précédent : même mode, même demande de VT, même
@@ -472,6 +515,36 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         )
         self._check_other_devices(thermostat_runtime, thermostat, regulation_step, result.returned, details)
         return result.returned, Diagnostic(STATUS_OK, result.received, details)
+
+    def _temperature_mode_diagnostic(self, settings: Settings, inputs: Inputs, details: dict[str, Any]) -> Diagnostic:
+        """Le diagnostic en mode « température » : la consigne n'est pas modifiée.
+
+        VT envoie sa propre valeur (la valeur du capteur). Le détail montre le
+        calcul du décalage, appliqué à la température de la pièce (voir
+        injection.py), et la température corrigée.
+        """
+        received = vt_send_transform(inputs.requested, inputs.path)
+        if inputs.indoor is None:
+            # Pas de température de la pièce : rien à corriger.
+            return Diagnostic(STATUS_TEMPERATURE_MODE, received, details)
+        try:
+            correction = corrected_temperature(settings, inputs.mode, inputs.setpoint, inputs.outdoor, inputs.indoor, inputs.scale)
+        except CurveError as err:
+            details[ATTR_CURVE_ERROR] = err.code
+            details[ATTR_CURVE_ERROR_SOURCE] = "indoor" if err.indoor else "outdoor"
+            if err.formula_error is not None and err.formula_error.position is not None:
+                details[ATTR_CURVE_ERROR_POSITION] = err.formula_error.position
+            return Diagnostic(STATUS_INVALID_CURVE, details=details)
+        details.update(
+            {
+                ATTR_GAP: round(correction.gap, 2),
+                ATTR_CURVE_OFFSET: round(correction.curve_offset, 3),
+                ATTR_INDOOR_FACTOR: round(correction.indoor_factor, 3),
+                ATTR_OFFSET: round(correction.offset, 3),
+                ATTR_CORRECTED: correction.value,
+            }
+        )
+        return Diagnostic(STATUS_TEMPERATURE_MODE, received, details)
 
     def _check_other_devices(
         self,
@@ -566,9 +639,12 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         if diagnostic.status == STATUS_OK:
             thermostat_runtime.clear_warning()
             thermostat_runtime.log_result(diagnostic, self.hass.config.units.temperature_unit)
+        elif diagnostic.status == STATUS_TEMPERATURE_MODE:
+            # Le résultat (la température corrigée) est écrit par injection.py.
+            thermostat_runtime.clear_warning()
 
     def refresh(self, uid: str, thermostat: Any) -> None:
-        """Appelé à chaque cycle de VT : tient le capteur de diagnostic à jour.
+        """Appelé à chaque cycle de VT : tient les capteurs à jour.
 
         Quand le VTherm est arrêté (ou en ventilation, déshumidification...), VT
         ne demande plus de calcul ; sans cela, le capteur garderait la dernière
@@ -577,6 +653,10 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         thermostat_runtime = self.thermostats.get(uid)
         if thermostat_runtime is None:
             return
+        # La température de la pièce, la température extérieure de VT, la
+        # consigne ou le mode ont pu changer : la température corrigée est
+        # recalculée à chaque cycle (voir injection.py).
+        self.async_update_injection(thermostat_runtime, thermostat)
         if not thermostat_runtime.settings.enabled:
             thermostat_runtime.publish(Diagnostic(STATUS_DISABLED))
             return
@@ -605,9 +685,16 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         self._cancel_pending = async_call_later(self.hass, APPLY_DELAY_SEC, self._async_apply_pending)
 
     def _publish_preview(self, uid: str) -> None:
-        """Met le capteur de diagnostic à jour avec un aperçu du nouveau calcul."""
+        """Met les capteurs à jour avec un aperçu du nouveau calcul.
+
+        La température corrigée, elle, est recalculée (et envoyée) tout de
+        suite : ce n'est pas une consigne, elle ne met pas le climatiseur en
+        route.
+        """
         thermostat_runtime = self.thermostats.get(uid)
         thermostat = find_vtherm_entity(self.hass, uid)
+        if thermostat_runtime is not None:
+            self.async_update_injection(thermostat_runtime, thermostat)
         if thermostat_runtime is None or thermostat is None or thermostat_runtime.last_request is None:
             return
         requested, regulation_step = thermostat_runtime.last_request
@@ -764,6 +851,17 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
     # --- arrêt -------------------------------------------------------------
 
     @callback
+    def async_resume(self) -> None:
+        """Après un déchargement raté : relance ce que async_shutdown avait arrêté.
+
+        Le suivi de l'entité de température extérieure et le renvoi régulier
+        de la température corrigée de chaque thermostat.
+        """
+        self._listen_to_outdoor_sensor()
+        for thermostat_runtime in list(self.thermostats.values()):
+            self.async_injection_settings_changed(thermostat_runtime)
+
+    @callback
     def async_shutdown(self) -> None:
         """Déchargement du plugin : plus de calcul, plus d'entité, plus d'envoi en attente."""
         self.ready = False
@@ -777,4 +875,8 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         if self._cancel_sync_later is not None:
             self._cancel_sync_later()
             self._cancel_sync_later = None
+        if self._cancel_outdoor_listener is not None:
+            self._cancel_outdoor_listener()
+            self._cancel_outdoor_listener = None
+        self.async_stop_injections()
         self._pending.clear()
