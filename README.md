@@ -167,8 +167,9 @@ Si le tableau de bord VTherm est installé, le plugin y ajoute :
 - **Configuration générale → Courbe de consigne** : les réglages centraux. En tête, un **tableau
   résumé** de chaque thermostat qui les suit ; puis deux panneaux côte à côte (l'un sous l'autre sur
   un écran étroit) : la **courbe extérieure** et la **correction intérieure**, chacun avec son
-  graphique au-dessus de ses réglages. Le **bouton ↔ en haut à droite** agrandit le panneau sur toute
-  la largeur (→← pour revenir à la demi-largeur), et la **flèche de
+  graphique au-dessus de ses réglages. Le **bouton ↔ dans le coin en haut à droite du graphique**
+  agrandit le panneau sur toute la largeur (→← pour revenir à la demi-largeur). L'interrupteur de la
+  correction intérieure est à droite de son titre. La **flèche de
   « Réglages »** les affiche ou les masque (vers le bas : affichés ; vers la droite : masqués) ; le
   navigateur retient ces choix. Les explications des
   graphiques sont repliées sous « Lire le graphique ».

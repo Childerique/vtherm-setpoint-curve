@@ -442,6 +442,13 @@ describe("disposition : panneaux", () => {
     expect(indoor?.querySelector('[data-key="indoor_enabled"]')).not.toBeNull();
     expect(indoor?.querySelector("vtherm-setpoint-curve-chart")).toBeNull();
     expect(indoor?.querySelector(".layout-settings")).toBeNull();
+    // L'interrupteur est dans la ligne du titre ; sans graphique, pas de bouton ↔.
+    expect(indoor?.querySelector('.panel-head [data-key="indoor_enabled"]')).not.toBeNull();
+    expect(indoor?.querySelector(".layout-wide")).toBeNull();
+    // Le bouton ↔ du panneau extérieur est par-dessus son graphique.
+    const outdoorTop = card.shadowRoot?.querySelector('[data-panel="outdoor"] .panel-top');
+    expect(outdoorTop?.querySelector(".layout-wide")).not.toBeNull();
+    expect(outdoorTop?.querySelector("vtherm-setpoint-curve-chart")).not.toBeNull();
   });
 });
 

@@ -281,6 +281,31 @@ export function switchField(
     ${renderError(error)}`;
 }
 
+/**
+ * Un interrupteur seul, sans texte autour (par exemple dans la ligne d'un
+ * titre) : label est lu par les lecteurs d'écran et affiché au survol.
+ */
+export function inlineSwitch(
+  options: Omit<Common, "hass" | "helper"> & { readonly checked: boolean; readonly onChange: (value: boolean) => void },
+): TemplateResult {
+  const { key, label, disabled, checked, onChange } = options;
+  const control = isDefined("ha-switch")
+    ? html`<ha-switch
+        .checked=${checked}
+        .disabled=${disabled}
+        aria-label=${label}
+        @change=${(event: Event) => onChange((event.target as HTMLInputElement).checked)}
+      ></ha-switch>`
+    : html`<input
+        type="checkbox"
+        aria-label=${label}
+        .checked=${checked}
+        ?disabled=${disabled}
+        @change=${(event: Event) => onChange((event.target as HTMLInputElement).checked)}
+      />`;
+  return html`<span class="switch-inline" data-key=${key} title=${label}>${control}</span>`;
+}
+
 /** Un bouton. `primary` : le bouton principal (Enregistrer). */
 export function button(
   label: string,

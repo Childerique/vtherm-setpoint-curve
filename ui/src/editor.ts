@@ -35,7 +35,7 @@ import {
 import type { Changes, CurveSettings, IndoorPreview, Limit, Marker, Preview, Problem, Snapshot } from "./api.js";
 import { describeShort } from "./chart.js";
 import type { ChartMarker, ChartModel, HandleChange, HandleLimits } from "./chart.js";
-import { alert, button, controlStyles, isDefined, numberField, selectField, switchField, textField } from "./controls.js";
+import { alert, button, controlStyles, inlineSwitch, isDefined, numberField, selectField, textField } from "./controls.js";
 import { pluginSignature } from "./entities.js";
 import {
   editedValues,
@@ -294,6 +294,18 @@ export abstract class CurveCardBase extends LitElement {
         justify-content: space-between;
         border-bottom: 1px solid var(--divider-color);
         margin: 8px 0 4px;
+      }
+      /* Le bouton ↔ par-dessus le graphique, dans son coin en haut à droite. */
+      .panel-top {
+        position: relative;
+      }
+      .panel-top > .width-button {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 1;
+        background: var(--card-background-color);
+        opacity: 0.9;
       }
       .width-button {
         flex: none;
@@ -729,7 +741,7 @@ export abstract class CurveCardBase extends LitElement {
    */
   protected shownFields(values: Values): Set<string> {
     // « curve » : l'erreur de la courbe entière, sous le graphique (toujours visible).
-    const fields = ["curve", "indoor_enabled"];
+    const fields = ["curve"];
     // Les réglages d'un panneau masqué ne sont pas à l'écran : un refus qui les
     // concerne s'affiche alors en haut.
     if (!this._layout.hidden.includes("outdoor")) {
@@ -1051,8 +1063,11 @@ export abstract class CurveCardBase extends LitElement {
         : this._panel(
             "indoor",
             t("section.indoor"),
-            html`${settings?.indoorSwitch ?? nothing}${indoorOn ? this.renderIndoorChart() : nothing}`,
+            // Éteinte : pas de graphique, ce que fait la correction.
+            indoorOn ? this.renderIndoorChart() : html`<p class="helper">${t("field.indoor_enabled.helper")}</p>`,
             indoorOn ? settings?.indoor : undefined,
+            settings?.indoorSwitch,
+            indoorOn,
           )}
     </div>`;
   }
@@ -1063,16 +1078,26 @@ export abstract class CurveCardBase extends LitElement {
    * puis « Réglages » avec sa flèche (vers le bas : réglages affichés ; vers
    * la droite : masqués).
    */
-  private _panel(key: string, title: string, top: TemplateResult, settings: TemplateResult | undefined): TemplateResult {
+  private _panel(
+    key: string,
+    title: string,
+    top: TemplateResult | typeof nothing,
+    settings: TemplateResult | undefined,
+    headExtra: TemplateResult | undefined = undefined,
+    withChart = true,
+  ): TemplateResult {
     const wide = this._layout.wide.includes(key);
     const hidden = this._layout.hidden.includes(key);
     return html`<section class="panel ${wide ? "wide" : ""}" data-panel=${key}>
       <div class="panel-head">
         <h3>${title}</h3>
-        ${widthButton(wide, t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key))}
+        ${headExtra ?? nothing}
       </div>
       <div class="panel-body">
-        ${top}
+        <div class="panel-top">
+          ${withChart ? widthButton(wide, t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key)) : nothing}
+          ${top}
+        </div>
         ${settings === undefined
           ? nothing
           : html`<div class="panel-settings-head">
@@ -1141,7 +1166,7 @@ export abstract class CurveCardBase extends LitElement {
         .yTitle=${t("indoor.chart_y")}
         .describe=${(marker: ChartMarker) =>
           t("indoor.marker", { name: marker.name, e: this.format(marker.gap), factor: this.format(marker.offset) })}
-        .notes=${[t("indoor.gap_help"), t("indoor.help")]}
+        .notes=${[t("field.indoor_enabled.helper"), t("indoor.gap_help"), t("indoor.help")]}
         storageKey="indoor"
       ></vtherm-setpoint-curve-chart>
       ${warning === null ? nothing : alert("warning", warningText(warning, this.language, true))}
@@ -1240,12 +1265,12 @@ export abstract class CurveCardBase extends LitElement {
 
   /** L'interrupteur de la correction intérieure (toujours visible dans son panneau). */
   private _renderIndoorSwitch(values: Values, editable: boolean): TemplateResult {
-    return switchField({
+    // Dans la ligne du titre « Correction intérieure ». Un refus (rare) est
+    // affiché en haut de l'écran (voir shownFields).
+    return inlineSwitch({
       key: "indoor_enabled",
       label: t("field.indoor_enabled.label"),
-      helper: t("field.indoor_enabled.helper"),
       disabled: !editable,
-      error: this.problemFor("indoor_enabled"),
       checked: values["indoor_enabled"] === true,
       onChange: (value) => this.propose({ indoor_enabled: value }),
     });
