@@ -20,7 +20,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .changes import formula_error
-from .const import TEXT_PARAMS, TextParam
+from .const import FORMULA_FIELDS, TEXT_PARAMS, TextParam
 from .entity import CurveEntity, raise_change_error
 from .runtime import PluginRuntime, get_runtime
 from .targets import SettingsTarget
@@ -75,12 +75,12 @@ class CurveText(CurveEntity, TextEntity):
         """Appelé par HA quand l'utilisateur modifie le texte."""
         if value == self.native_value:
             return
-        if self._param.field == "formula":
+        if self._param.field in FORMULA_FIELDS:
             # Ici, l'utilisateur modifie exactement la formule : on lui dit tout
             # de suite si elle est fausse, plutôt que de garder l'ancienne sans
             # rien dire (ce que fait le tableau de bord quand la formule ne sert
             # pas, voir changes.apply_changes).
-            error = formula_error(value)
+            error = formula_error(value, self._param.field)
             if error is not None:
                 raise_change_error(self._runtime.hass, error)
         self._apply({self._param.field: value})

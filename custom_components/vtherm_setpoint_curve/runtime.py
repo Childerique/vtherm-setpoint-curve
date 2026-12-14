@@ -44,13 +44,14 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
-from .algorithm import COOL, HEAT, Inputs, Settings, compute, vt_send_transform
+from .algorithm import COOL, HEAT, Inputs, Settings, compute, indoor_gap_for, vt_send_transform
 from .changes import apply_changes
 from .const import (
     APPLY_DELAY_SEC,
     ATTACH_CHECK_DELAY_SEC,
     ATTR_CURVE_ERROR,
     ATTR_CURVE_ERROR_POSITION,
+    ATTR_CURVE_ERROR_SOURCE,
     ATTR_CURVE_OFFSET,
     ATTR_CURVE_TYPE,
     ATTR_DEVICE_OFFSET,
@@ -58,7 +59,9 @@ from .const import (
     ATTR_HELD,
     ATTR_HVAC_MODE,
     ATTR_INDOOR,
+    ATTR_INDOOR_CURVE_TYPE,
     ATTR_INDOOR_FACTOR,
+    ATTR_INDOOR_GAP,
     ATTR_OFFSET,
     ATTR_OUTDOOR,
     ATTR_OUTDOOR_SOURCE,
@@ -423,6 +426,10 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
         inputs, details, step_source = prepared
         details[ATTR_CURVE_TYPE] = settings.curve_type
         details[ATTR_USE_CENTRAL] = settings.use_central
+        if settings.indoor_enabled:
+            details[ATTR_INDOOR_CURVE_TYPE] = settings.indoor_curve_type
+        if inputs.indoor is not None:
+            details[ATTR_INDOOR_GAP] = round(indoor_gap_for(inputs.mode, inputs.setpoint, inputs.indoor), 2)
 
         # L'hystérésis ne s'applique que si les conditions n'ont pas changé
         # depuis le calcul précédent : même mode, même demande de VT, même
@@ -438,6 +445,7 @@ class PluginRuntime(EntitySyncMixin, DashboardMixin):
             result = compute(settings, inputs, previous)
         except CurveError as err:
             details[ATTR_CURVE_ERROR] = err.code
+            details[ATTR_CURVE_ERROR_SOURCE] = "indoor" if err.indoor else "outdoor"
             if err.formula_error is not None and err.formula_error.position is not None:
                 details[ATTR_CURVE_ERROR_POSITION] = err.formula_error.position
             return None, Diagnostic(STATUS_INVALID_CURVE, details=details)

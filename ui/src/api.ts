@@ -43,9 +43,13 @@ export type CurveSettings = {
   readonly formula: string;
   readonly hysteresis: number;
   readonly indoor_enabled: boolean;
+  /** Courbe du facteur intérieur (depuis la 0.8 ; absente avec un plugin plus ancien). */
+  readonly indoor_curve_type?: CurveType;
   readonly indoor_gain: number;
   readonly factor_min: number;
   readonly factor_max: number;
+  /** Formule du facteur intérieur (x : l'écart intérieur en °C). */
+  readonly indoor_formula?: string;
 };
 
 /** Les réglages d'un thermostat : les communs, plus ses deux interrupteurs. */
@@ -107,7 +111,8 @@ export interface FormulaWarning {
   readonly code: string;
   readonly position: number | null;
   readonly text: string | null;
-  readonly gap: number;
+  /** L'écart où le calcul échoue (null : formule mal écrite, pour le facteur intérieur). */
+  readonly gap: number | null;
 }
 
 /**
@@ -128,6 +133,8 @@ export interface Marker {
   readonly outdoor?: number;
   /** Température de la pièce (null si inconnue). */
   readonly indoor?: number | null;
+  /** Écart intérieur : consigne − pièce en chauffage, pièce − consigne en clim (null si inconnu). */
+  readonly indoor_gap?: number | null;
   readonly requested?: number;
   /** Facteur de la correction intérieure (1 si elle est éteinte). */
   readonly factor?: number;
@@ -157,6 +164,21 @@ export interface Preview {
   readonly handles: readonly (readonly [number, number])[];
   readonly markers: readonly Marker[];
   readonly error: null;
+  readonly warning: FormulaWarning | null;
+  /** La courbe du facteur intérieur (depuis la 0.8 ; absente avec un plugin plus ancien). */
+  readonly indoor?: IndoorPreview;
+}
+
+/** La courbe du facteur intérieur, calculée par le plugin. */
+export interface IndoorPreview {
+  /** [écart intérieur, facteur] ; facteur null là où la formule ne se calcule pas. */
+  readonly points: readonly (readonly [number, number | null])[];
+  readonly range: readonly [number, number];
+  readonly factor_min: number;
+  readonly factor_max: number;
+  readonly curve_type: CurveType;
+  /** La formule du facteur qui serait enregistrée (voir formula ci-dessus). */
+  readonly formula: string;
   readonly warning: FormulaWarning | null;
 }
 

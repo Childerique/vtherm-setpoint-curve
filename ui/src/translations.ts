@@ -65,19 +65,34 @@ export const en = {
   "section.indoor": "Indoor correction",
   "field.indoor_enabled.label": "Correct with the room temperature",
   "field.indoor_enabled.helper":
-    "Reduces the shift when the room is below the setpoint (heating), increases it above. Factor = 1 − gain × (setpoint − room), kept between the minimum and the maximum.",
+    "Multiplies the shift by a factor that depends on the gap between the setpoint and the room. Room below the setpoint (heating): smaller shift, to warm the room faster.",
+  "field.indoor_curve_type.label": "Factor curve",
+  "indoor_type.line": "Straight line (gain)",
+  "indoor_type.logistic": "S curve",
+  "indoor_type.formula": "My own formula",
+  "indoor_type.line.helper": "Factor = 1 − gain × indoor gap, kept between the minimum and the maximum factor.",
+  "indoor_type.logistic.helper":
+    "The same line, smoothed into an S curve: same slope in the middle, no corner at the limits. With an indoor gap of 0, the factor is a little below 1.",
+  "indoor_type.formula.helper":
+    "Write the factor as a function of the indoor gap x (°C). The result is kept between the minimum and the maximum factor.",
   "field.indoor_gain.label": "Gain",
+  "field.indoor_gain.helper": "How much the factor drops per °C of indoor gap.",
   "field.factor_min.label": "Minimum factor",
   "field.factor_max.label": "Maximum factor",
+  "field.indoor_formula.label": "Factor formula",
+  "field.indoor_formula.helper": "The variable is x (the indoor gap, in °C). Example: 1 - 0.5 * x",
+  "field.indoor_formula.stored": "Saved factor formula, used if you choose “My own formula”:",
 
   // Graphique
   "chart.label": "Shift of the setpoint as a function of the gap",
+  "chart.outdoor_title": "Shift according to the outdoor gap",
   "chart.axis.gap": "Gap (°C)",
   "chart.axis.offset": "Shift (°C)",
   "chart.max": "max {value}",
-  "chart.max_outside": "Maximum shift: {value} °C (above the chart)",
+  "chart.max_outside": "Maximum shift: {value} °C (outside the chart)",
   "chart.handle": "Point {index}: gap {gap} °C, shift {offset} °C. Arrow keys move it.",
   "chart.marker": "{name}: gap {gap} °C → {shift}",
+  "chart.marker_short": "{name}: gap {gap} °C → shift {offset} °C",
   "chart.shift": "shift {offset} °C",
   "chart.shift_factor": "shift {offset} × {factor} = {final} °C",
   "chart.marker_sent": " → {unrounded} °C → rounded and sent: {sent} °C",
@@ -89,7 +104,9 @@ export const en = {
   "chart.legend.handles": "Points",
   "chart.legend.max": "Maximum shift",
   "chart.dashed_help":
-    "Dotted: the curve multiplied by the indoor factor of the thermostat, with the current room temperature — the shift it really gets.",
+    "Dotted: the curve of each thermostat, multiplied by its current indoor factor — the shift it really gets with the current room temperature. Where curves overlap, their colours alternate.",
+  "chart.inverted_help":
+    "The shift is subtracted from the setpoint when heating, hence the negative values; when cooling, it is added.",
   "chart.marker_no_value": "{name}: gap {gap} °C → no value",
   "chart.gap_help":
     "Gap = setpoint − outdoor temperature when heating, outdoor temperature − setpoint when cooling.",
@@ -98,8 +115,6 @@ export const en = {
 
   // Situation actuelle
   "now.title": "Now",
-  "now.flow":
-    "Setpoint {setpoint} °C, outdoor {outdoor} °C → gap {gap} °C → {shift} → {unrounded} °C → rounded and sent: {sent} °C",
   "now.sent": "Sent to the air conditioner: {value} °C",
   "now.held": "Kept by the rounding hysteresis.",
   "now.outdoor_forced": "Outdoor temperature imposed in the plugin options.",
@@ -116,8 +131,14 @@ export const en = {
 
   // Aide des formules
   "help.title": "Formula help",
-  "help.variable":
-    "Variable: x = the gap in °C (setpoint − outdoor when heating, outdoor − setpoint when cooling). Formulas are always written in °C, even if Home Assistant uses °F.",
+  "help.variable": "Variable: x = the gap in °C (setpoint − outdoor when heating, outdoor − setpoint when cooling).",
+  "help.indoor_variable":
+    "Variable: x = the indoor gap in °C (setpoint − room when heating, room − setpoint when cooling). The result is the factor, kept between the minimum and the maximum factor.",
+  "help.fahrenheit": "Formulas are always written in °C, even if Home Assistant uses °F: the plugin converts.",
+  "formula.fahrenheit_warning":
+    "Home Assistant uses °F, but the formula is written in °C: x is the gap in °C, and the result is a shift in °C.",
+  "formula.fahrenheit_warning_indoor":
+    "Home Assistant uses °F, but the formula is written in °C: x is the indoor gap in °C.",
   "help.constants": "Constants: pi, e.",
   "help.operators":
     "Operations: + − * / and ^ (power), parentheses. Comparisons < <= > >= == != give 1 (true) or 0 (false). Decimals are written with a point: 0.5",
@@ -144,6 +165,9 @@ export const en = {
   "example.sigmoid": "S curve centred on a gap of 8 °C",
   "example.steps": "Flat up to a gap of 5 °C, then decreasing",
   "example.exp": "Exponential decrease",
+  "example.indoor_line": "Straight line (default)",
+  "example.indoor_sigmoid": "S curve centred on an indoor gap of 1 °C",
+  "example.indoor_steps": "Factor 1 up to an indoor gap of 0.5 °C, then 0.5",
 
   // Enregistrement
   "draft.save": "Save",
@@ -193,38 +217,48 @@ export const en = {
   "error.formula.unknown": "Incorrect formula.",
   "warning.formula":
     "The formula cannot be computed for a gap of {gap} °C: {reason}. For such a gap the plugin leaves the setpoint of Versatile Thermostat unchanged.",
+  "warning.indoor_formula":
+    "The factor formula cannot be computed for an indoor gap of {gap} °C: {reason}. For such a gap the plugin leaves the setpoint of Versatile Thermostat unchanged.",
+  "warning.formula_invalid": "Incorrect formula: {reason}",
 
   // Résumé en lecture seule
   "summary.item": "{label}: {value}",
   "summary.point": "gap {gap} °C → shift {offset} °C",
-  "summary.indoor": "gain {gain}, factor between {min} and {max}",
+  "summary.indoor": "{type}, gain {gain}, factor between {min} and {max}",
+  "summary.indoor_formula": "formula {formula}, factor between {min} and {max}",
   "summary.off": "off",
   "action.retry": "Try again",
 
   // Correction intérieure : explication
-  "indoor.gap_heat": "indoor gap (setpoint − room)",
-  "indoor.gap_cool": "indoor gap (room − setpoint, cooling)",
-  "indoor.example":
-    "{name}: setpoint {setpoint} °C, room {indoor} °C → {gap_label} = {e} °C → factor 1 − {gain} × {e} = {raw}, kept between {min} and {max}: {factor} → shift {offset} × {factor} = {final} °C",
-  "indoor.no_room": "{name}: room temperature unknown, factor 1.",
   "indoor.help":
-    "The factor multiplies the shift of the curve. When the room is colder than the setpoint (heating), the factor goes down: the setpoint sent stays closer to the requested one, to warm the room faster. When the room is warmer, the factor goes up.",
+    "The factor multiplies the shift of the curve. When the room is colder than the setpoint (heating), the factor goes down: the setpoint sent stays closer to the requested one, to warm the room faster. With a maximum factor above 1, it goes up when the room is warmer.",
   "indoor.chart_x": "Indoor gap (°C)",
   "indoor.chart_y": "Factor",
   "indoor.chart_label": "Factor of the indoor correction",
   "indoor.marker": "{name}: indoor gap {e} °C → factor {factor}",
+  "indoor.gap_help": "Indoor gap = setpoint − room when heating, room − setpoint when cooling.",
 
   // Tableau des thermostats
-  "table.title": "Thermostats that follow the central settings, with these settings",
+  "table.title": "Summary: each thermostat with the settings shown",
+  "table.title_thermostat": "Summary with the settings shown",
   "table.thermostat": "Thermostat",
+  "table.group.temperatures": "Temperatures (°C)",
+  "table.group.calculation": "Calculation",
+  "table.group.result": "Setpoint sent (°C)",
+  "table.setpoint": "Requested",
+  "table.room": "Room",
+  "table.outdoor": "Outdoor",
   "table.gap": "Gap",
   "table.curve": "Curve",
   "table.factor": "Factor",
+  "table.indoor_gap": "Indoor gap",
   "table.final": "Shift",
   "table.unrounded": "Before rounding",
   "table.sent": "Sent",
   "table.off": "off",
   "table.none": "—",
+  "table.sign_note": "Shifts: − subtracted from the setpoint (heating), + added (cooling). Gaps and shifts in °C.",
+  "table.held_note": "* kept by the rounding hysteresis",
 
   // Page « Courbes de consigne »
 
@@ -285,18 +319,33 @@ const fr = {
   "section.indoor": "Correction intérieure",
   "field.indoor_enabled.label": "Corriger avec la température de la pièce",
   "field.indoor_enabled.helper":
-    "Diminue le décalage quand la pièce est sous la consigne (chauffage), l'augmente au-dessus. Facteur = 1 − gain × (consigne − pièce), gardé entre le minimum et le maximum.",
+    "Multiplie le décalage par un facteur qui dépend de l'écart entre la consigne et la pièce. Pièce sous la consigne (chauffage) : décalage plus petit, pour la chauffer plus vite.",
+  "field.indoor_curve_type.label": "Courbe du facteur",
+  "indoor_type.line": "Droite (gain)",
+  "indoor_type.logistic": "Courbe en S",
+  "indoor_type.formula": "Ma propre formule",
+  "indoor_type.line.helper": "Facteur = 1 − gain × écart intérieur, gardé entre le facteur minimal et le maximal.",
+  "indoor_type.logistic.helper":
+    "La même droite, adoucie en courbe en S : même pente au milieu, sans angle aux bornes. Pour un écart intérieur de 0, le facteur est un peu sous 1.",
+  "indoor_type.formula.helper":
+    "Écris le facteur selon l'écart intérieur x (en °C). Le résultat est gardé entre le facteur minimal et le maximal.",
   "field.indoor_gain.label": "Gain",
+  "field.indoor_gain.helper": "De combien le facteur baisse par °C d'écart intérieur.",
   "field.factor_min.label": "Facteur minimal",
   "field.factor_max.label": "Facteur maximal",
+  "field.indoor_formula.label": "Formule du facteur",
+  "field.indoor_formula.helper": "La variable est x (l'écart intérieur, en °C). Exemple : 1 - 0.5 * x",
+  "field.indoor_formula.stored": "Formule du facteur enregistrée, utilisée si tu choisis « Ma propre formule » :",
 
   "chart.label": "Décalage de la consigne selon l'écart",
+  "chart.outdoor_title": "Décalage selon l'écart extérieur",
   "chart.axis.gap": "Écart (°C)",
   "chart.axis.offset": "Décalage (°C)",
   "chart.max": "max {value}",
-  "chart.max_outside": "Décalage maximal : {value} °C (au-dessus du graphique)",
+  "chart.max_outside": "Décalage maximal : {value} °C (en dehors du graphique)",
   "chart.handle": "Point {index} : écart {gap} °C, décalage {offset} °C. Les flèches du clavier le déplacent.",
   "chart.marker": "{name} : écart {gap} °C → {shift}",
+  "chart.marker_short": "{name} : écart {gap} °C → décalage {offset} °C",
   "chart.shift": "décalage {offset} °C",
   "chart.shift_factor": "décalage {offset} × {factor} = {final} °C",
   "chart.marker_sent": " → {unrounded} °C → arrondi et envoyé : {sent} °C",
@@ -308,7 +357,9 @@ const fr = {
   "chart.legend.handles": "Points",
   "chart.legend.max": "Décalage maximal",
   "chart.dashed_help":
-    "En pointillé : la courbe multipliée par le facteur intérieur du thermostat, avec la température actuelle de sa pièce — le décalage qu'il reçoit vraiment.",
+    "En pointillé : la courbe de chaque thermostat, multipliée par son facteur intérieur du moment — le décalage qu'il reçoit vraiment avec la température actuelle de sa pièce. Là où des courbes se superposent, leurs couleurs alternent.",
+  "chart.inverted_help":
+    "Le décalage est retiré de la consigne en chauffage, d'où les valeurs négatives ; en climatisation, il est ajouté.",
   "chart.marker_no_value": "{name} : écart {gap} °C → pas de valeur",
   "chart.gap_help":
     "Écart = consigne − température extérieure en chauffage, température extérieure − consigne en clim.",
@@ -316,8 +367,6 @@ const fr = {
   "chart.stale": "La courbe affichée est la dernière valide.",
 
   "now.title": "En ce moment",
-  "now.flow":
-    "Consigne {setpoint} °C, extérieur {outdoor} °C → écart {gap} °C → {shift} → {unrounded} °C → arrondi et envoyé : {sent} °C",
   "now.sent": "Envoyé au climatiseur : {value} °C",
   "now.held": "Gardé par l'hystérésis d'arrondi.",
   "now.outdoor_forced": "Température extérieure imposée dans les options du plugin.",
@@ -333,8 +382,14 @@ const fr = {
   "status.unknown": "État inconnu",
 
   "help.title": "Aide sur les formules",
-  "help.variable":
-    "Variable : x = l'écart en °C (consigne − extérieur en chauffage, extérieur − consigne en clim). Les formules s'écrivent toujours en °C, même si Home Assistant est en °F.",
+  "help.variable": "Variable : x = l'écart en °C (consigne − extérieur en chauffage, extérieur − consigne en clim).",
+  "help.indoor_variable":
+    "Variable : x = l'écart intérieur en °C (consigne − pièce en chauffage, pièce − consigne en clim). Le résultat est le facteur, gardé entre le facteur minimal et le maximal.",
+  "help.fahrenheit": "Les formules s'écrivent toujours en °C, même si Home Assistant est en °F : le plugin convertit.",
+  "formula.fahrenheit_warning":
+    "Home Assistant est en °F, mais la formule s'écrit en °C : x est l'écart en °C, et le résultat est un décalage en °C.",
+  "formula.fahrenheit_warning_indoor":
+    "Home Assistant est en °F, mais la formule s'écrit en °C : x est l'écart intérieur en °C.",
   "help.constants": "Constantes : pi, e.",
   "help.operators":
     "Opérations : + − * / et ^ (puissance), parenthèses. Les comparaisons < <= > >= == != valent 1 (vrai) ou 0 (faux). Les décimales s'écrivent avec un point : 0.5",
@@ -361,6 +416,9 @@ const fr = {
   "example.sigmoid": "Courbe en S centrée sur un écart de 8 °C",
   "example.steps": "Plat jusqu'à un écart de 5 °C, puis décroissant",
   "example.exp": "Décroissance exponentielle",
+  "example.indoor_line": "Droite (par défaut)",
+  "example.indoor_sigmoid": "Courbe en S centrée sur un écart intérieur de 1 °C",
+  "example.indoor_steps": "Facteur 1 jusqu'à un écart intérieur de 0,5 °C, puis 0,5",
 
   "draft.save": "Enregistrer",
   "draft.saving": "Enregistrement…",
@@ -408,35 +466,45 @@ const fr = {
   "error.formula.unknown": "Formule incorrecte.",
   "warning.formula":
     "La formule ne se calcule pas pour un écart de {gap} °C : {reason}. Pour un tel écart, le plugin laisse la consigne de Versatile Thermostat telle quelle.",
+  "warning.indoor_formula":
+    "La formule du facteur ne se calcule pas pour un écart intérieur de {gap} °C : {reason}. Pour un tel écart, le plugin laisse la consigne de Versatile Thermostat telle quelle.",
+  "warning.formula_invalid": "Formule incorrecte : {reason}",
 
   "summary.item": "{label} : {value}",
   "summary.point": "écart {gap} °C → décalage {offset} °C",
-  "summary.indoor": "gain {gain}, facteur entre {min} et {max}",
+  "summary.indoor": "{type}, gain {gain}, facteur entre {min} et {max}",
+  "summary.indoor_formula": "formule {formula}, facteur entre {min} et {max}",
   "summary.off": "éteinte",
   "action.retry": "Réessayer",
 
-  "indoor.gap_heat": "écart intérieur (consigne − pièce)",
-  "indoor.gap_cool": "écart intérieur (pièce − consigne, clim)",
-  "indoor.example":
-    "{name} : consigne {setpoint} °C, pièce {indoor} °C → {gap_label} = {e} °C → facteur 1 − {gain} × {e} = {raw}, gardé entre {min} et {max} : {factor} → décalage {offset} × {factor} = {final} °C",
-  "indoor.no_room": "{name} : température de la pièce inconnue, facteur 1.",
   "indoor.help":
-    "Le facteur multiplie le décalage de la courbe. Quand la pièce est plus froide que la consigne (chauffage), le facteur baisse : la consigne envoyée reste plus proche de celle demandée, pour chauffer la pièce plus vite. Quand la pièce est plus chaude, le facteur monte.",
+    "Le facteur multiplie le décalage de la courbe. Quand la pièce est plus froide que la consigne (chauffage), le facteur baisse : la consigne envoyée reste plus proche de celle demandée, pour chauffer la pièce plus vite. Avec un facteur maximal au-dessus de 1, il monte quand la pièce est plus chaude.",
   "indoor.chart_x": "Écart intérieur (°C)",
   "indoor.chart_y": "Facteur",
   "indoor.chart_label": "Facteur de la correction intérieure",
   "indoor.marker": "{name} : écart intérieur {e} °C → facteur {factor}",
+  "indoor.gap_help": "Écart intérieur = consigne − pièce en chauffage, pièce − consigne en clim.",
 
-  "table.title": "Thermostats qui suivent les réglages centraux, avec ces réglages",
+  "table.title": "Résumé : chaque thermostat avec les réglages affichés",
+  "table.title_thermostat": "Résumé avec les réglages affichés",
   "table.thermostat": "Thermostat",
+  "table.group.temperatures": "Températures (°C)",
+  "table.group.calculation": "Calcul",
+  "table.group.result": "Consigne envoyée (°C)",
+  "table.setpoint": "Demandée",
+  "table.room": "Pièce",
+  "table.outdoor": "Extérieur",
   "table.gap": "Écart",
   "table.curve": "Courbe",
   "table.factor": "Facteur",
+  "table.indoor_gap": "Écart int.",
   "table.final": "Décalage",
   "table.unrounded": "Avant arrondi",
-  "table.sent": "Envoyé",
+  "table.sent": "Envoyée",
   "table.off": "éteinte",
   "table.none": "—",
+  "table.sign_note": "Décalages : − retiré de la consigne (chauffage), + ajouté (clim). Écarts et décalages en °C.",
+  "table.held_note": "* gardée par l'hystérésis d'arrondi",
 
 
   "widget.title": "Courbe de consigne",
@@ -459,6 +527,14 @@ let temperatureUnit = "°C";
 /** Les textes qui parlent des formules (aide et exemples) : toujours en °C. */
 const ALWAYS_CELSIUS: ReadonlySet<string> = new Set([
   "help.variable",
+  "help.indoor_variable",
+  "help.fahrenheit",
+  "formula.fahrenheit_warning",
+  "formula.fahrenheit_warning_indoor",
+  "field.indoor_formula.helper",
+  "indoor_type.formula.helper",
+  "example.indoor_sigmoid",
+  "example.indoor_steps",
   "field.formula.helper",
   "curve_type.formula.helper",
   "example.clamp",

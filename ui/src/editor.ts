@@ -32,7 +32,8 @@ import {
   rejectionCode,
   saveChanges,
 } from "./api.js";
-import type { Changes, CurveSettings, Limit, Marker, Preview, Problem, Snapshot } from "./api.js";
+import type { Changes, CurveSettings, IndoorPreview, Limit, Marker, Preview, Problem, Snapshot } from "./api.js";
+import { describeShort } from "./chart.js";
 import type { ChartMarker, ChartModel, HandleChange, HandleLimits } from "./chart.js";
 import { alert, button, controlStyles, isDefined, numberField, selectField, switchField, textField } from "./controls.js";
 import { pluginSignature } from "./entities.js";
@@ -56,14 +57,37 @@ export const RELOAD_DELAY_MS = 400;
 /** Durée d'affichage de « Enregistré. ». */
 export const SAVED_DURATION_MS = 2500;
 
-/** Les formules proposées en exemple dans l'aide. */
-export const FORMULA_EXAMPLES: readonly { readonly key: MessageKey; readonly formula: string }[] = [
+/** Une formule proposée en exemple dans l'aide. */
+export interface FormulaExample {
+  readonly key: MessageKey;
+  readonly formula: string;
+}
+
+/** Les formules proposées en exemple dans l'aide (courbe extérieure). */
+export const FORMULA_EXAMPLES: readonly FormulaExample[] = [
   { key: "example.line", formula: "2 - 0.1 * x" },
   { key: "example.clamp", formula: "clamp(3 - 0.12 * x, 0.5, 2.5)" },
   { key: "example.sigmoid", formula: "3 * sigmoid((8 - x) / 3)" },
   { key: "example.steps", formula: "si(x < 5, 2, 2 - 0.15 * (x - 5))" },
   { key: "example.exp", formula: "2 * exp(-x / 12)" },
 ];
+
+/** Les formules proposées en exemple pour le facteur intérieur. */
+export const INDOOR_FORMULA_EXAMPLES: readonly FormulaExample[] = [
+  { key: "example.indoor_line", formula: "1 - 0.5 * x" },
+  { key: "example.indoor_sigmoid", formula: "1 - sigmoid(2 * (x - 1))" },
+  { key: "example.indoor_steps", formula: "si(x < 0.5, 1, 0.5)" },
+];
+
+/** Ce qui change d'une formule à l'autre : son réglage, l'aide de sa variable, ses exemples. */
+interface FormulaKind {
+  readonly field: "formula" | "indoor_formula";
+  readonly variable: MessageKey;
+  readonly examples: readonly FormulaExample[];
+}
+
+const OUTDOOR_FORMULA: FormulaKind = { field: "formula", variable: "help.variable", examples: FORMULA_EXAMPLES };
+const INDOOR_FORMULA: FormulaKind = { field: "indoor_formula", variable: "help.indoor_variable", examples: INDOOR_FORMULA_EXAMPLES };
 
 /** Les réglages numériques, et la clé de leur nom. */
 const NUMBER_LABELS: Readonly<Record<string, MessageKey>> = {
@@ -74,34 +98,32 @@ const NUMBER_LABELS: Readonly<Record<string, MessageKey>> = {
   factor_max: "field.factor_max.label",
 };
 
-/** L'écart intérieur d'un thermostat : consigne − pièce en chauffage, pièce − consigne en clim. */
+/**
+ * L'écart intérieur d'un thermostat : consigne − pièce en chauffage, pièce −
+ * consigne en clim. Donné par le plugin depuis la 0.8 ; calculé ici sinon.
+ */
 export function indoorGap(marker: Marker): number | undefined {
+  if (typeof marker.indoor_gap === "number") {
+    return marker.indoor_gap;
+  }
   if (typeof marker.setpoint !== "number" || typeof marker.indoor !== "number") {
     return undefined;
   }
   return marker.mode === "cool" ? marker.indoor - marker.setpoint : marker.setpoint - marker.indoor;
 }
 
-/** Le graphique du facteur intérieur : 1 − gain × écart, gardé entre le minimum et le maximum. */
-export function factorModel(gain: number, low: number, high: number, markers: readonly Marker[]): ChartModel {
+/** Le graphique du facteur intérieur : la courbe calculée par le plugin, et le point de chaque thermostat. */
+export function indoorChartModel(indoor: IndoorPreview, markers: readonly Marker[]): ChartModel {
   const placed = markers.flatMap((marker) => {
     const e = indoorGap(marker);
     return e === undefined || marker.factor === undefined
       ? []
       : [{ uid: marker.uid, name: marker.name, gap: Math.round(e * 100) / 100, offset: marker.factor }];
   });
-  const gaps = placed.map((marker) => marker.gap);
-  const from = Math.floor(Math.min(-3, ...gaps) - 1);
-  const to = Math.ceil(Math.max(3, ...gaps) + 1);
-  const points: [number, number][] = [];
-  for (let index = 0; index <= 120; index += 1) {
-    const e = from + ((to - from) * index) / 120;
-    points.push([e, Math.min(high, Math.max(low, 1 - gain * e))]);
-  }
   return {
-    points,
-    range: [from, to],
-    maxOffset: high,
+    points: indoor.points,
+    range: indoor.range,
+    maxOffset: indoor.factor_max,
     handles: [],
     markers: placed,
     baseLabel: t("indoor.chart_y"),
@@ -123,6 +145,8 @@ export function fieldLabel(field: string): string | undefined {
     curve_type: "field.curve_type.label",
     formula: "field.formula.label",
     indoor_enabled: "field.indoor_enabled.label",
+    indoor_curve_type: "field.indoor_curve_type.label",
+    indoor_formula: "field.indoor_formula.label",
     enabled: "field.enabled.label",
     use_central: "field.use_central.label",
   };
@@ -184,6 +208,37 @@ export abstract class CurveCardBase extends LitElement {
       }
       .chart {
         margin: 8px 0 16px;
+      }
+      .chart-title {
+        margin: 16px 0 4px;
+      }
+      /* Les réglages sur deux colonnes (une seule sur un écran étroit). */
+      .settings {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+        gap: 0 32px;
+        align-items: start;
+      }
+      .column {
+        min-width: 0;
+      }
+      .summary-table .groups th {
+        text-align: center;
+        color: var(--primary-text-color);
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      .summary-table th.group-start,
+      .summary-table td.group-start {
+        border-left: 1px solid var(--divider-color);
+      }
+      .summary-table td strong {
+        font-weight: 600;
+      }
+      .table-note {
+        color: var(--secondary-text-color);
+        font-size: 0.8125rem;
+        margin: 4px 0 8px;
       }
       .gap-help {
         color: var(--secondary-text-color);
@@ -522,7 +577,8 @@ export abstract class CurveCardBase extends LitElement {
       fields.push("gap_1", "offset_1", "gap_2", "offset_2");
     }
     if (values["indoor_enabled"] === true) {
-      fields.push("indoor_gain", "factor_min", "factor_max");
+      fields.push("indoor_curve_type", "factor_min", "factor_max");
+      fields.push(values["indoor_curve_type"] === "formula" ? "indoor_formula" : "indoor_gain");
     }
     return new Set(fields);
   }
@@ -586,16 +642,30 @@ export abstract class CurveCardBase extends LitElement {
    * ne serait pas enregistrée : le plugin garde la dernière formule valide (il
    * le dit dans sa réponse). On l'enlève donc du brouillon : l'écran montre la
    * formule qui sera vraiment gardée, et la retrouve si l'on revient au type
-   * « formule ».
+   * « formule ». Même chose pour la formule du facteur intérieur.
    */
   private _dropDiscardedFormula(preview: Preview): void {
+    const kept: Record<string, string> = {};
     const drafted = this._changes["formula"];
-    if (preview.curve_type === "formula" || typeof drafted !== "string" || typeof preview.formula !== "string") {
-      return;
+    if (preview.curve_type !== "formula" && typeof drafted === "string" && typeof preview.formula === "string" && drafted !== preview.formula) {
+      kept["formula"] = preview.formula;
     }
-    if (drafted !== preview.formula) {
-      this.propose({ formula: preview.formula });
+    const indoor = preview.indoor;
+    const draftedIndoor = this._changes["indoor_formula"];
+    const indoorUsed = indoor?.curve_type === "formula" && this._indoorEnabled();
+    if (indoor !== undefined && !indoorUsed && typeof draftedIndoor === "string" && draftedIndoor !== indoor.formula) {
+      kept["indoor_formula"] = indoor.formula;
     }
+    if (Object.keys(kept).length > 0) {
+      this.propose(kept);
+    }
+  }
+
+  /** La correction intérieure est-elle activée dans les valeurs affichées ? */
+  private _indoorEnabled(): boolean {
+    const snapshot = this._snapshot;
+    const saved = snapshot === undefined ? undefined : this.savedValues(snapshot);
+    return snapshot !== undefined && saved !== undefined && this.edited(snapshot, saved)["indoor_enabled"] === true;
   }
 
   /** La situation de chaque thermostat concerné, d'après le dernier aperçu. */
@@ -787,7 +857,21 @@ export abstract class CurveCardBase extends LitElement {
       maxOffset: typeof maxOffset === "number" ? maxOffset : preview.max_offset,
       handles,
       markers: preview.markers,
+      // Décalages en négatif : ils sont retirés de la consigne (chauffage).
+      inverted: true,
+      // Correction intérieure activée : la courbe de chaque thermostat, même
+      // avec un facteur de 1 (sinon elle se confondrait avec la courbe).
+      thermostatCurves: curve["indoor_enabled"] === true,
     };
+  }
+
+  /**
+   * Les graphiques, l'un sous l'autre : la courbe extérieure, puis (correction
+   * intérieure activée) le facteur intérieur.
+   */
+  protected renderCharts(snapshot: Snapshot, curve: Values, editable: boolean): TemplateResult {
+    return html`${this.renderChart(snapshot, curve, editable)}
+    ${curve["indoor_enabled"] === true ? this.renderIndoorChart() : nothing}`;
   }
 
   protected renderChart(snapshot: Snapshot, curve: Values, editable: boolean): TemplateResult {
@@ -803,6 +887,7 @@ export abstract class CurveCardBase extends LitElement {
     };
     const warning = this._previewProblem === undefined ? this._preview?.warning : undefined;
     return html`<div class="chart">
+      <h3 class="chart-title">${t("chart.outdoor_title")}</h3>
       <vtherm-setpoint-curve-chart
         .model=${this.chartModel(curve)}
         .editable=${editable}
@@ -810,10 +895,35 @@ export abstract class CurveCardBase extends LitElement {
         .stale=${this._previewProblem !== undefined}
         .language=${this.language}
         .storageKey=${this.target === CENTRAL ? "central" : "thermostat"}
+        .describe=${(marker: ChartMarker) => describeShort(marker, (value) => this.format(value))}
         @handle-change=${(event: CustomEvent<HandleChange>) => this._onHandle(event.detail)}
       ></vtherm-setpoint-curve-chart>
       <p class="gap-help">${t("chart.gap_help")}</p>
       ${warning === undefined || warning === null ? nothing : alert("warning", warningText(warning, this.language))}
+    </div>`;
+  }
+
+  /** Le graphique du facteur intérieur (courbe calculée par le plugin), sous celui de la courbe. */
+  protected renderIndoorChart(): TemplateResult | typeof nothing {
+    const indoor = this._preview?.indoor;
+    if (indoor === undefined) {
+      return nothing;
+    }
+    const warning = this._previewProblem === undefined ? indoor.warning : null;
+    return html`<div class="chart">
+      <h3 class="chart-title">${t("indoor.chart_label")}</h3>
+      <vtherm-setpoint-curve-chart
+        .model=${indoorChartModel(indoor, this.previewMarkers)}
+        .stale=${this._previewProblem !== undefined}
+        .language=${this.language}
+        .xTitle=${t("indoor.chart_x")}
+        .yTitle=${t("indoor.chart_y")}
+        .describe=${(marker: ChartMarker) =>
+          t("indoor.marker", { name: marker.name, e: this.format(marker.gap), factor: this.format(marker.offset) })}
+        storageKey="indoor"
+      ></vtherm-setpoint-curve-chart>
+      <p class="gap-help">${t("indoor.gap_help")}</p>
+      ${warning === null ? nothing : alert("warning", warningText(warning, this.language, true))}
     </div>`;
   }
 
@@ -863,11 +973,26 @@ export abstract class CurveCardBase extends LitElement {
     });
   }
 
-  /** Le graphique et tous les réglages communs (courbe, arrondi, correction intérieure). */
+  /**
+   * Les graphiques puis les réglages communs, sur deux colonnes : la courbe
+   * extérieure et l'arrondi à gauche, la correction intérieure à droite (une
+   * seule colonne sur un écran étroit).
+   */
   protected renderEditor(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
     const type = values["curve_type"];
     return html`
-      ${this.renderChart(snapshot, values, editable && type !== "formula")} ${this.renderGeneralProblem()}
+      ${this.renderCharts(snapshot, values, editable && type !== "formula")} ${this.renderGeneralProblem()}
+      <div class="settings">
+        <div class="column">${this._renderOutdoorSettings(hass, snapshot, values, editable)}</div>
+        <div class="column">${this._renderIndoorSettings(hass, snapshot, values, editable)}</div>
+      </div>
+    `;
+  }
+
+  /** La courbe extérieure (type, points ou formule, maximum) et l'arrondi. */
+  private _renderOutdoorSettings(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
+    const type = values["curve_type"];
+    return html`
       <h3>${t("section.curve")}</h3>
       ${selectField({
         hass,
@@ -883,12 +1008,21 @@ export abstract class CurveCardBase extends LitElement {
         })),
         onChange: (value) => this.propose({ curve_type: value }),
       })}
-      ${type === "formula" ? this._renderFormula(hass, snapshot, values, editable) : this._renderPoints(hass, snapshot, values, editable)}
+      ${type === "formula"
+        ? this._renderFormula(hass, snapshot, values, editable, OUTDOOR_FORMULA)
+        : this._renderPoints(hass, snapshot, values, editable)}
       ${this.renderNumber(hass, snapshot, values, "max_offset", t("field.max_offset.label"), editable, t("field.max_offset.helper"))}
 
       <h3>${t("section.rounding")}</h3>
       ${this.renderNumber(hass, snapshot, values, "hysteresis", t("field.hysteresis.label"), editable, t("field.hysteresis.helper"))}
+    `;
+  }
 
+  /** La correction intérieure : interrupteur, courbe du facteur et ses réglages. */
+  private _renderIndoorSettings(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
+    const enabled = values["indoor_enabled"] === true;
+    const type = typeof values["indoor_curve_type"] === "string" ? values["indoor_curve_type"] : "line";
+    return html`
       <h3>${t("section.indoor")}</h3>
       ${switchField({
         key: "indoor_enabled",
@@ -896,14 +1030,36 @@ export abstract class CurveCardBase extends LitElement {
         helper: t("field.indoor_enabled.helper"),
         disabled: !editable,
         error: this.problemFor("indoor_enabled"),
-        checked: values["indoor_enabled"] === true,
+        checked: enabled,
         onChange: (value) => this.propose({ indoor_enabled: value }),
       })}
-      ${values["indoor_enabled"] === true
-        ? html`${(["indoor_gain", "factor_min", "factor_max"] as const).map((field) =>
-            this.renderNumber(hass, snapshot, values, field, t(NUMBER_LABELS[field] ?? "field.indoor_gain.label"), editable),
-          )}
-          ${this.renderIndoorExplanation(values)}`
+      ${enabled
+        ? html`
+            ${"indoor_curve_type" in values
+              ? selectField({
+                  hass,
+                  key: "indoor_curve_type",
+                  label: t("field.indoor_curve_type.label"),
+                  helper: t(keyOr(`indoor_type.${type}.helper`, "indoor_type.line.helper")),
+                  disabled: !editable,
+                  error: this.problemFor("indoor_curve_type"),
+                  value: type,
+                  options: (snapshot.curve_types.length > 0 ? snapshot.curve_types : CURVE_TYPES).map((value) => ({
+                    value,
+                    label: t(keyOr(`indoor_type.${value}`, "indoor_type.line")),
+                  })),
+                  onChange: (value) => this.propose({ indoor_curve_type: value }),
+                })
+              : nothing}
+            ${type === "formula"
+              ? this._renderFormula(hass, snapshot, values, editable, INDOOR_FORMULA)
+              : this.renderNumber(hass, snapshot, values, "indoor_gain", t("field.indoor_gain.label"), editable, t("field.indoor_gain.helper"))}
+            ${(["factor_min", "factor_max"] as const).map((field) =>
+              this.renderNumber(hass, snapshot, values, field, t(NUMBER_LABELS[field] ?? "field.factor_min.label"), editable),
+            )}
+            ${type === "formula" ? nothing : this._renderStoredFormula(values, INDOOR_FORMULA)}
+            <p class="helper">${t("indoor.help")}</p>
+          `
         : nothing}
     `;
   }
@@ -920,43 +1076,52 @@ export abstract class CurveCardBase extends LitElement {
           `,
         )}
       </div>
-      ${curveProblem === undefined ? nothing : alert("error", curveProblem)} ${this._renderStoredFormula(values)}
+      ${curveProblem === undefined ? nothing : alert("error", curveProblem)} ${this._renderStoredFormula(values, OUTDOOR_FORMULA)}
     `;
   }
 
   /** La formule gardée pour plus tard, en grisé, quand un autre type de courbe est choisi. */
-  private _renderStoredFormula(values: Values): TemplateResult | typeof nothing {
-    const formula = values["formula"];
+  private _renderStoredFormula(values: Values, kind: FormulaKind): TemplateResult | typeof nothing {
+    const formula = values[kind.field];
     if (typeof formula !== "string" || formula.trim() === "") {
       return nothing;
     }
-    return html`<p class="stored-formula">${t("field.formula.stored")} <code>${formula}</code></p>`;
+    const text = kind.field === "formula" ? t("field.formula.stored") : t("field.indoor_formula.stored");
+    return html`<p class="stored-formula">${text} <code>${formula}</code></p>`;
   }
 
-  private _renderFormula(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
-    const formula = typeof values["formula"] === "string" ? values["formula"] : "";
-    const curveProblem = this.problemFor("curve");
+  private _renderFormula(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean, kind: FormulaKind): TemplateResult {
+    const formula = typeof values[kind.field] === "string" ? (values[kind.field] as string) : "";
+    const outdoor = kind.field === "formula";
+    const curveProblem = outdoor ? this.problemFor("curve") : undefined;
     return html`
       ${textField({
         hass,
-        key: "formula",
-        label: t("field.formula.label"),
-        helper: t("field.formula.helper"),
+        key: kind.field,
+        label: t(outdoor ? "field.formula.label" : "field.indoor_formula.label"),
+        helper: t(outdoor ? "field.formula.helper" : "field.indoor_formula.helper"),
         disabled: !editable,
-        error: this.problemFor("formula"),
+        error: this.problemFor(kind.field),
         value: formula,
         maxLength: snapshot.formula_help.max_length,
-        onInput: (value) => this.propose({ formula: value }),
+        onInput: (value) => this.propose({ [kind.field]: value }),
       })}
-      ${curveProblem === undefined ? nothing : alert("error", curveProblem)} ${this._renderHelp(snapshot, editable)}
+      ${
+        // Home Assistant en °F : la formule, elle, s'écrit en °C (le plugin convertit).
+        temperatureSymbol() === "°F"
+          ? alert("warning", t(outdoor ? "formula.fahrenheit_warning" : "formula.fahrenheit_warning_indoor"))
+          : nothing
+      }
+      ${curveProblem === undefined ? nothing : alert("error", curveProblem)} ${this._renderHelp(snapshot, editable, kind)}
     `;
   }
 
   /** L'aide des formules : variable, opérations, fonctions et exemples. */
-  private _renderHelp(snapshot: Snapshot, editable: boolean): TemplateResult {
+  private _renderHelp(snapshot: Snapshot, editable: boolean, kind: FormulaKind): TemplateResult {
     const help = snapshot.formula_help;
     const content = html`<div class="help">
-      <p>${t("help.variable")}</p>
+      <p>${t(kind.variable)}</p>
+      ${temperatureSymbol() === "°F" ? html`<p>${t("help.fahrenheit")}</p>` : nothing}
       <p>${t("help.constants")}</p>
       <p>${t("help.operators")}</p>
       <strong>${t("help.functions")}</strong>
@@ -970,10 +1135,10 @@ export abstract class CurveCardBase extends LitElement {
       </ul>
       <strong>${t("help.examples")}</strong>
       <ul>
-        ${FORMULA_EXAMPLES.map(
+        ${kind.examples.map(
           (example) => html`<li class="example">
             <span>${t("summary.item", { label: t(example.key), value: "" })}<code>${example.formula}</code></span>
-            ${editable ? button(t("help.use"), () => this.propose({ formula: example.formula })) : nothing}
+            ${editable ? button(t("help.use"), () => this.propose({ [kind.field]: example.formula })) : nothing}
           </li>`,
         )}
       </ul>
@@ -984,26 +1149,58 @@ export abstract class CurveCardBase extends LitElement {
     return html`<details class="help"><summary>${t("help.title")}</summary>${content}</details>`;
   }
 
-  // --- le calcul de chaque thermostat ------------------------------------------
+  // --- le résumé de chaque thermostat ------------------------------------------
 
-  /** Un tableau : le calcul de chaque thermostat avec les réglages affichés (aperçu du plugin). */
-  protected renderMarkersTable(title: string, markers: readonly Marker[]): TemplateResult | typeof nothing {
+  /**
+   * Le tableau résumé, en tête de page : pour chaque thermostat, les
+   * températures (demandée, pièce, extérieur), le calcul (écart, courbe, et
+   * avec la correction intérieure l'écart intérieur et le facteur, puis le
+   * décalage) et la consigne envoyée (avant arrondi, envoyée). Calculé par le
+   * plugin avec les réglages affichés (aperçu). Les décalages sont signés :
+   * − retiré de la consigne (chauffage), + ajouté (clim).
+   */
+  protected renderSummaryTable(title: string, markers: readonly Marker[], indoor: boolean): TemplateResult | typeof nothing {
     if (markers.length === 0) {
       return nothing;
     }
     const cell = (value: unknown): string => (typeof value === "number" ? this.format(value) : t("table.none"));
+    const signed = (value: unknown, marker: Marker): string => {
+      if (typeof value !== "number") {
+        return t("table.none");
+      }
+      if (Math.abs(value) < 0.005) {
+        return this.format(0);
+      }
+      return `${marker.mode === "cool" ? "+" : "−"}${this.format(Math.abs(value))}`;
+    };
+    const sent = (marker: Marker): string => {
+      if (marker.enabled === false) {
+        return t("table.off");
+      }
+      return `${cell(marker.sent)}${marker.held === true ? "*" : ""}`;
+    };
+    const held = markers.some((marker) => marker.enabled !== false && marker.held === true);
     return html`
       <h3>${title}</h3>
       <div class="table-wrap">
-        <table>
+        <table class="summary-table">
           <thead>
+            <tr class="groups">
+              <th></th>
+              <th colspan="3">${t("table.group.temperatures")}</th>
+              <th colspan=${indoor ? 5 : 3} class="group-start">${t("table.group.calculation")}</th>
+              <th colspan="2" class="group-start">${t("table.group.result")}</th>
+            </tr>
             <tr>
               <th>${t("table.thermostat")}</th>
-              <th>${t("table.gap")}</th>
+              <th>${t("table.setpoint")}</th>
+              <th>${t("table.room")}</th>
+              <th>${t("table.outdoor")}</th>
+              <th class="group-start">${t("table.gap")}</th>
               <th>${t("table.curve")}</th>
-              <th>${t("table.factor")}</th>
+              ${indoor ? html`<th>${t("table.indoor_gap")}</th><th>${t("table.factor")}</th>` : nothing}
               <th>${t("table.final")}</th>
-              <th>${t("table.unrounded")}</th>
+              <th class="group-start">${t("table.unrounded")}</th>
               <th>${t("table.sent")}</th>
             </tr>
           </thead>
@@ -1011,66 +1208,21 @@ export abstract class CurveCardBase extends LitElement {
             ${markers.map(
               (marker) => html`<tr>
                 <td>${marker.name}</td>
-                <td>${cell(marker.gap)}</td>
-                <td>${cell(marker.offset)}</td>
-                <td>${cell(marker.factor)}</td>
-                <td>${cell(marker.final_offset)}</td>
-                <td>${cell(marker.unrounded)}</td>
-                <td>${marker.enabled === false ? t("table.off") : cell(marker.sent)}</td>
+                <td>${cell(marker.setpoint)}</td>
+                <td>${cell(marker.indoor)}</td>
+                <td>${cell(marker.outdoor)}</td>
+                <td class="group-start">${cell(marker.gap)}</td>
+                <td>${signed(marker.offset, marker)}</td>
+                ${indoor ? html`<td>${cell(indoorGap(marker))}</td><td>${cell(marker.factor)}</td>` : nothing}
+                <td><strong>${signed(marker.final_offset, marker)}</strong></td>
+                <td class="group-start">${cell(marker.unrounded)}</td>
+                <td><strong>${sent(marker)}</strong></td>
               </tr>`,
             )}
           </tbody>
         </table>
       </div>
-    `;
-  }
-
-  // --- la correction intérieure, expliquée -----------------------------------
-
-  /**
-   * Ce que fait la correction intérieure, avec les chiffres de chaque
-   * thermostat (calculés par le plugin avec ces réglages), et le graphique du
-   * facteur selon l'écart intérieur.
-   */
-  protected renderIndoorExplanation(values: Values): TemplateResult {
-    const gain = Number(values["indoor_gain"]);
-    const low = Number(values["factor_min"]);
-    const high = Number(values["factor_max"]);
-    const markers = this._preview?.markers ?? [];
-    const lines = markers.map((marker) => {
-      const e = indoorGap(marker);
-      if (e === undefined || marker.factor === undefined) {
-        return t("indoor.no_room", { name: marker.name });
-      }
-      return t("indoor.example", {
-        name: marker.name,
-        setpoint: this.format(marker.setpoint),
-        indoor: this.format(marker.indoor),
-        gap_label: t(marker.mode === "cool" ? "indoor.gap_cool" : "indoor.gap_heat"),
-        e: this.format(e),
-        gain: this.format(gain),
-        raw: this.format(1 - gain * e),
-        min: this.format(low),
-        max: this.format(high),
-        factor: this.format(marker.factor),
-        offset: this.format(marker.offset),
-        final: this.format(marker.final_offset),
-      });
-    });
-    return html`
-      <p class="helper">${t("indoor.help")}</p>
-      ${lines.length === 0 ? nothing : html`<ul class="summary">${lines.map((line) => html`<li>${line}</li>`)}</ul>`}
-      <div class="chart">
-        <vtherm-setpoint-curve-chart
-          .model=${factorModel(gain, low, high, markers)}
-          .language=${this.language}
-          .xTitle=${t("indoor.chart_x")}
-          .yTitle=${t("indoor.chart_y")}
-          .describe=${(marker: ChartMarker) =>
-            t("indoor.marker", { name: marker.name, e: this.format(marker.gap), factor: this.format(marker.offset) })}
-          storageKey="indoor"
-        ></vtherm-setpoint-curve-chart>
-      </div>
+      <p class="table-note">${t("table.sign_note")}${held ? html`<br />${t("table.held_note")}` : nothing}</p>
     `;
   }
 
@@ -1085,25 +1237,8 @@ export abstract class CurveCardBase extends LitElement {
     const status = attributes["status"];
     const details: TemplateResult[] = [];
     if (status === "ok") {
-      const factor = attributes["indoor_factor"];
-      const shift =
-        typeof factor === "number" && Math.abs(factor - 1) > 1e-6
-          ? t("chart.shift_factor", {
-              offset: this.format(attributes["curve_offset"]),
-              factor: this.format(factor),
-              final: this.format(attributes["offset"]),
-            })
-          : t("chart.shift", { offset: this.format(attributes["offset"]) });
-      details.push(html`<div class="detail">
-        ${t("now.flow", {
-          setpoint: this.format(attributes["vtherm_setpoint"]),
-          outdoor: this.format(attributes["outdoor_temperature"]),
-          gap: this.format(attributes["gap"]),
-          shift,
-          unrounded: this.format(attributes["unrounded_setpoint"]),
-          sent: this.format(diagnostic.value),
-        })}
-      </div>`);
+      // Le détail du calcul est dans le tableau résumé ; ici, la valeur envoyée.
+      details.push(html`<div class="detail">${t("now.sent", { value: this.format(diagnostic.value) })}</div>`);
       if (attributes["held_by_hysteresis"] === true) {
         details.push(html`<div class="detail">${t("now.held")}</div>`);
       }
@@ -1157,11 +1292,18 @@ export function summaryOf(values: Values, format: (value: unknown) => string): s
     item(
       t("section.indoor"),
       values["indoor_enabled"] === true
-        ? t("summary.indoor", {
-            gain: format(values["indoor_gain"]),
-            min: format(values["factor_min"]),
-            max: format(values["factor_max"]),
-          })
+        ? values["indoor_curve_type"] === "formula"
+          ? t("summary.indoor_formula", {
+              formula: String(values["indoor_formula"] ?? ""),
+              min: format(values["factor_min"]),
+              max: format(values["factor_max"]),
+            })
+          : t("summary.indoor", {
+              type: t(keyOr(`indoor_type.${String(values["indoor_curve_type"] ?? "line")}`, "indoor_type.line")),
+              gain: format(values["indoor_gain"]),
+              min: format(values["factor_min"]),
+              max: format(values["factor_max"]),
+            })
         : t("summary.off"),
     ),
   );

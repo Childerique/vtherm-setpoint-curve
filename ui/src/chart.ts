@@ -10,12 +10,20 @@
  * - la situation actuelle de chaque thermostat concerné, une couleur chacun :
  *   un point à son écart du moment, et sa description (décalage, facteur
  *   intérieur, valeur arrondie envoyée) sous le graphique ;
- * - pour un thermostat dont la correction intérieure change le décalage, en
- *   pointillé, la courbe multipliée par son facteur du moment : ce qu'il
- *   reçoit vraiment selon l'écart, avec la température actuelle de sa pièce ;
- * - d'autres courbes pleines (vue d'ensemble : un thermostat qui a ses propres
- *   réglages) ;
+ * - quand la correction intérieure est activée, en pointillé, la courbe de
+ *   chaque thermostat multipliée par son facteur du moment : ce qu'il reçoit
+ *   vraiment selon l'écart, avec la température actuelle de sa pièce. Des
+ *   courbes qui se superposent alternent leurs couleurs le long du tracé :
+ *   aucune ne disparaît sous une autre ;
+ * - d'autres courbes pleines (un thermostat qui a ses propres réglages) ;
  * - le décalage maximal (ligne pointillée), s'il est dans le cadre.
+ *
+ * Le graphique de la courbe extérieure est « inversé » (inverted) : les
+ * décalages y sont dessinés vers le bas, en négatif, pour montrer qu'ils sont
+ * retirés de la consigne (en chauffage).
+ *
+ * Les noms des thermostats sont placés à côté de leur point sans se
+ * chevaucher, même quand plusieurs points sont au même endroit.
  *
  * Sous le graphique, une légende cliquable affiche ou masque chaque élément ;
  * le choix est retenu par le navigateur.
@@ -57,6 +65,15 @@ export interface ChartModel {
   readonly baseLabel?: string;
   /** Le nom de la ligne du maximum dans la légende. */
   readonly maxLabel?: string;
+  /** Décalages dessinés vers le bas, en négatif (courbe extérieure). */
+  readonly inverted?: boolean;
+  /**
+   * Dessiner la courbe de chaque thermostat (multipliée par son facteur
+   * intérieur), même quand son facteur vaut 1 : la correction intérieure est
+   * activée. Sinon, seuls les thermostats dont le facteur change le décalage
+   * ont leur courbe.
+   */
+  readonly thermostatCurves?: boolean;
 }
 
 /** Les bornes d'un point que l'on déplace. */
@@ -105,6 +122,22 @@ export interface DrawnCurve {
   readonly dashed: boolean;
 }
 
+/** Longueur d'un trait des courbes en pointillé. */
+export const DASH = 7;
+
+/**
+ * Le pointillé de la courbe numéro `index` parmi `count` courbes en pointillé
+ * affichées. Seule, une courbe a un pointillé simple. À plusieurs, chacune a
+ * un trait sur `count`, décalé : là où elles se superposent, leurs couleurs
+ * alternent le long du tracé, et aucune ne cache les autres.
+ */
+export function dashPattern(index: number, count: number): { dasharray: string; dashoffset: number } {
+  if (count <= 1) {
+    return { dasharray: `${DASH} 5`, dashoffset: 0 };
+  }
+  return { dasharray: `${DASH} ${DASH * (count - 1)}`, dashoffset: index === 0 ? 0 : -DASH * index };
+}
+
 export interface DrawnMarker {
   readonly key: string;
   readonly color: string;
@@ -122,6 +155,14 @@ export function effectiveFactor(marker: Marker): number | undefined {
   return factor;
 }
 
+/** Le facteur avec lequel dessiner la courbe d'un thermostat (undefined : pas de courbe à lui). */
+function drawnFactor(model: ChartModel, marker: Marker): number | undefined {
+  if (model.thermostatCurves === true) {
+    return typeof marker.factor === "number" && marker.enabled !== false ? marker.factor : undefined;
+  }
+  return effectiveFactor(marker);
+}
+
 /** Les courbes et les points à dessiner, avec leurs couleurs. */
 export function drawing(model: ChartModel): { curves: DrawnCurve[]; markers: DrawnMarker[] } {
   const colorOf = new Map<string, string>();
@@ -136,7 +177,7 @@ export function drawing(model: ChartModel): { curves: DrawnCurve[]; markers: Dra
     curves.push({ key: thermostatKey(curve.id), color: colorOf.get(curve.id) ?? PALETTE[1], points: curve.points, dashed: false });
   }
   for (const { marker, color, key } of markers) {
-    const factor = effectiveFactor(marker);
+    const factor = drawnFactor(model, marker);
     if (factor === undefined) {
       continue;
     }
@@ -190,6 +231,8 @@ export interface Geometry {
   readonly yTicks: readonly number[];
   /** La ligne du décalage maximal est-elle dans le cadre ? */
   readonly showMax: boolean;
+  /** Décalages vers le bas (0 en haut), affichés en négatif. */
+  readonly inverted: boolean;
 }
 
 /** Un pas « rond » (1, 2 ou 5 × une puissance de 10) pour environ `count` graduations. */
@@ -225,7 +268,8 @@ export function ticks(min: number, max: number, step: number): number[] {
  * L'axe vertical va de 0 à un peu plus que la plus grande valeur dessinée. Le
  * décalage maximal n'est montré que s'il est proche des valeurs : avec un
  * maximum de 10 °C et une courbe qui ne dépasse pas 2 °C, la courbe serait
- * écrasée en bas du graphique.
+ * écrasée en bas du graphique. Graphique inversé : 0 en haut, les valeurs
+ * vers le bas.
  */
 export function geometry(model: ChartModel, compact = false, measuredWidth?: number): Geometry {
   const { width, height } = sizeFor(measuredWidth, compact);
@@ -255,6 +299,7 @@ export function geometry(model: ChartModel, compact = false, measuredWidth?: num
     xTicks: ticks(xMin, xMax, niceStep(xMax - xMin, Math.max(3, Math.round(width / 70)))),
     yTicks: ticks(0, yMax, yStep),
     showMax,
+    inverted: model.inverted === true,
   };
 }
 
@@ -263,16 +308,77 @@ export function xOf(g: Geometry, gap: number): number {
   return g.left + ((gap - g.xMin) / (g.xMax - g.xMin)) * (g.right - g.left);
 }
 
-/** Position verticale d'un décalage (0 en bas). */
+/** Position verticale d'un décalage (0 en bas ; 0 en haut si le graphique est inversé). */
 export function yOf(g: Geometry, offset: number): number {
-  return g.bottom - (offset / g.yMax) * (g.bottom - g.top);
+  const share = (offset / g.yMax) * (g.bottom - g.top);
+  return g.inverted ? g.top + share : g.bottom - share;
 }
 
 /** L'écart et le décalage d'une position du SVG (l'inverse de xOf et yOf). */
 export function valueAt(g: Geometry, x: number, y: number): [number, number] {
   const gap = g.xMin + ((x - g.left) / (g.right - g.left)) * (g.xMax - g.xMin);
-  const offset = ((g.bottom - y) / (g.bottom - g.top)) * g.yMax;
+  const offset = ((g.inverted ? y - g.top : g.bottom - y) / (g.bottom - g.top)) * g.yMax;
   return [gap, offset];
+}
+
+/** Hauteur d'une ligne de nom de thermostat, et largeur moyenne d'une lettre (police de 12 px). */
+const LABEL_HEIGHT = 14;
+const LABEL_CHAR_WIDTH = 6.8;
+
+/** Un nom à placer près de son point (x, y : le point, en unités du SVG). */
+export interface LabelRequest {
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+}
+
+/** Où écrire le nom (x, y : début de la ligne de base du texte) et de quel côté du point. */
+export interface LabelPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly anchor: "start" | "end";
+}
+
+/**
+ * La place de chaque nom de thermostat : en haut à droite de son point, ou
+ * plus haut (puis plus bas) s'il chevaucherait un nom déjà placé. Les points
+ * au même endroit ont ainsi leurs noms l'un au-dessus de l'autre. Près du bord
+ * droit, le nom passe à gauche du point.
+ */
+export function placeLabels(g: Geometry, requests: readonly LabelRequest[]): LabelPlace[] {
+  const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+  const result: LabelPlace[] = new Array<LabelPlace>(requests.length);
+  // De gauche à droite, puis de haut en bas : un ordre stable d'un dessin à l'autre.
+  const order = requests.map((_, index) => index).sort((a, b) => {
+    const ra = requests[a];
+    const rb = requests[b];
+    return ra === undefined || rb === undefined ? 0 : ra.x - rb.x || ra.y - rb.y || a - b;
+  });
+  for (const index of order) {
+    const request = requests[index];
+    if (request === undefined) {
+      continue;
+    }
+    const width = request.text.length * LABEL_CHAR_WIDTH;
+    const toLeft = request.x + 9 + width > g.right;
+    const left = toLeft ? request.x - 9 - width : request.x + 9;
+    const box = (baseline: number) => ({ left, right: left + width, top: baseline - 11, bottom: baseline + 3 });
+    const overlaps = (candidate: ReturnType<typeof box>) =>
+      placed.some((other) => candidate.left < other.right && other.left < candidate.right && candidate.top < other.bottom && other.top < candidate.bottom);
+    // Au-dessus du point, de plus en plus haut ; puis en dessous, de plus en plus bas.
+    const candidates: number[] = [];
+    for (let step = 0; step < 8; step += 1) {
+      candidates.push(request.y - 9 - step * LABEL_HEIGHT);
+    }
+    for (let step = 0; step < 8; step += 1) {
+      candidates.push(request.y + 20 + step * LABEL_HEIGHT);
+    }
+    const inside = candidates.filter((baseline) => baseline - 11 >= 0 && baseline + 3 <= g.height);
+    const baseline = inside.find((candidate) => !overlaps(box(candidate))) ?? inside[0] ?? request.y - 9;
+    placed.push(box(baseline));
+    result[index] = { x: toLeft ? request.x - 9 : request.x + 9, y: baseline, anchor: toLeft ? "end" : "start" };
+  }
+  return result;
 }
 
 /**
@@ -613,18 +719,53 @@ export class SetpointCurveChart extends LitElement {
         @pointercancel=${this._onPointerUp}
       >
         ${this._renderAxes(g)} ${this._shown(KEY_MAX) ? this._renderMax(g, model) : nothing}
-        ${drawn.curves.filter((curve) => this._shown(curve.key)).map((curve) => this._renderCurve(g, curve))}
-        ${drawn.markers.filter((marker) => this._shown(marker.key)).map((marker) => this._renderMarker(g, marker))}
+        ${this._renderCurves(g, drawn.curves.filter((curve) => this._shown(curve.key)))}
+        ${this._renderMarkers(g, drawn.markers.filter((marker) => this._shown(marker.key)))}
         ${this._shown(KEY_HANDLES) ? model.handles.map((handle, index) => this._renderHandle(g, handle, index)) : nothing}
       </svg>
       ${this.compact ? nothing : this._renderLegend(g, model, drawn.markers)}
     `;
   }
 
-  private _renderCurve(g: Geometry, curve: DrawnCurve): SVGTemplateResult[] {
-    const css = curve.key === KEY_CURVE ? "curve" : curve.dashed ? "dashed" : "other";
-    const style = curve.key === KEY_CURVE ? "" : `stroke: ${curve.color}`;
-    return curvePaths(g, curve.points).map((path) => svg`<path class=${css} style=${style} d=${path}></path>`);
+  /** Les courbes affichées. Les pointillés sont numérotés entre eux (voir dashPattern). */
+  private _renderCurves(g: Geometry, curves: readonly DrawnCurve[]): SVGTemplateResult[] {
+    const dashed = curves.filter((curve) => curve.dashed);
+    return curves.flatMap((curve) => {
+      const css = curve.key === KEY_CURVE ? "curve" : curve.dashed ? "dashed" : "other";
+      let style = curve.key === KEY_CURVE ? "" : `stroke: ${curve.color};`;
+      if (curve.dashed) {
+        const pattern = dashPattern(dashed.indexOf(curve), dashed.length);
+        style += ` stroke-dasharray: ${pattern.dasharray}; stroke-dashoffset: ${pattern.dashoffset};`;
+      }
+      return curvePaths(g, curve.points).map((path) => svg`<path class=${css} style=${style} d=${path}></path>`);
+    });
+  }
+
+  /** Les points des thermostats, puis leurs noms (placés sans se chevaucher). */
+  private _renderMarkers(g: Geometry, markers: readonly DrawnMarker[]): SVGTemplateResult[] {
+    const visible = markers.filter((drawn) => drawn.marker.gap >= g.xMin && drawn.marker.gap <= g.xMax);
+    const position = (drawn: DrawnMarker): [number, number] => [
+      xOf(g, drawn.marker.gap),
+      drawn.y === null ? g.top : yOf(g, Math.min(drawn.y, g.yMax)),
+    ];
+    // Sur un écran étroit, les noms se chevaucheraient trop : ils restent dans la légende.
+    const named = this.compact || g.width < 500 ? [] : visible.filter((drawn) => drawn.y !== null);
+    const places = placeLabels(
+      g,
+      named.map((drawn) => {
+        const [x, y] = position(drawn);
+        return { x, y, text: drawn.marker.name };
+      }),
+    );
+    return [
+      ...visible.map((drawn) => this._renderMarker(g, drawn, position(drawn))),
+      ...named.map((drawn, index) => {
+        const place = places[index];
+        return place === undefined
+          ? svg``
+          : svg`<text class="marker-name" x=${place.x} y=${place.y} text-anchor=${place.anchor}>${drawn.marker.name}</text>`;
+      }),
+    ];
   }
 
   private _renderAxes(g: Geometry): SVGTemplateResult {
@@ -633,7 +774,7 @@ export class SetpointCurveChart extends LitElement {
       ${g.yTicks.map(
         (value) => svg`
           <line class="grid" x1=${g.left} x2=${g.right} y1=${yOf(g, value)} y2=${yOf(g, value)}></line>
-          <text class="label" x=${g.left - 6} y=${yOf(g, value) + 4} text-anchor="end">${this._format(value)}</text>`,
+          <text class="label" x=${g.left - 6} y=${yOf(g, value) + 4} text-anchor="end">${this._signed(value, g)}</text>`,
       )}
       ${g.xTicks.map(
         (value) => svg`
@@ -641,6 +782,7 @@ export class SetpointCurveChart extends LitElement {
           <text class="label" x=${xOf(g, value)} y=${g.bottom + (compact ? 13 : 16)} text-anchor="middle">${this._format(value)}</text>`,
       )}
       <line class="axis" x1=${g.left} x2=${g.right} y1=${g.bottom} y2=${g.bottom}></line>
+      ${g.inverted ? svg`<line class="axis" x1=${g.left} x2=${g.right} y1=${g.top} y2=${g.top}></line>` : nothing}
       <line class="axis" x1=${g.left} x2=${g.left} y1=${g.top} y2=${g.bottom}></line>
       ${
         compact
@@ -657,32 +799,29 @@ export class SetpointCurveChart extends LitElement {
       return nothing;
     }
     const y = yOf(g, model.maxOffset);
+    // Inversé : la ligne est en bas, le texte passe sous elle.
+    const textY = g.inverted ? y + 14 : y - 5;
     return svg`
       <line class="max" x1=${g.left} x2=${g.right} y1=${y} y2=${y}></line>
-      ${this.compact ? nothing : svg`<text class="label" x=${g.right - 4} y=${y - 5} text-anchor="end">${t("chart.max", { value: this._format(model.maxOffset) })}</text>`}
+      ${this.compact ? nothing : svg`<text class="label" x=${g.right - 4} y=${textY} text-anchor="end">${t("chart.max", { value: this._signed(model.maxOffset, g) })}</text>`}
     `;
   }
 
-  private _renderMarker(g: Geometry, drawn: DrawnMarker): SVGTemplateResult | typeof nothing {
-    const marker = drawn.marker;
-    if (marker.gap < g.xMin || marker.gap > g.xMax) {
-      return nothing;
-    }
-    const x = xOf(g, marker.gap);
+  /** Une valeur de l'axe vertical : en négatif si le graphique est inversé (sans « −0 »). */
+  private _signed(value: number, g: Geometry): string {
+    return this._format(g.inverted && value !== 0 ? -value : value);
+  }
+
+  private _renderMarker(g: Geometry, drawn: DrawnMarker, [x, y]: [number, number]): SVGTemplateResult {
     const style = `stroke: ${drawn.color}`;
     if (drawn.y === null) {
       return svg`<line class="marker-line" style=${style} x1=${x} x2=${x} y1=${g.top} y2=${g.bottom}></line>`;
     }
-    const y = yOf(g, Math.min(drawn.y, g.yMax));
     return svg`
       <line class="marker-line" style=${style} x1=${x} x2=${x} y1=${y} y2=${g.bottom}></line>
       <circle class="marker" style=${`fill: ${drawn.color}`} cx=${x} cy=${y} r=${this.compact ? 4 : 6}>
-        <title>${this._markerText(marker)}</title>
+        <title>${this._markerText(drawn.marker)}</title>
       </circle>
-      ${
-        // Sur un écran étroit, les noms se chevaucheraient : ils restent dans la légende.
-        this.compact || g.width < 500 ? nothing : svg`<text class="marker-name" x=${x + 9} y=${y - 9}>${marker.name}</text>`
-      }
     `;
   }
 
@@ -720,13 +859,14 @@ export class SetpointCurveChart extends LitElement {
     </button>`;
     const line = (color: string, kind = ""): TemplateResult => html`<span class="swatch ${kind}" style="color: ${color}"></span>`;
     const shownMarkers = markers.filter((marker) => this._shown(marker.key));
+    const withCurve = (marker: DrawnMarker): boolean => drawnFactor(model, marker.marker) !== undefined;
     return html`
       <div class="chips" role="group" aria-label=${t("chart.legend.label")}>
         ${model.points.length > 0 ? chip(KEY_CURVE, model.baseLabel ?? t("chart.legend.curve"), line("var(--primary-color)")) : nothing}
         ${model.handles.length > 0 ? chip(KEY_HANDLES, t("chart.legend.handles"), line("var(--primary-color)", "dot")) : nothing}
         ${g.showMax ? chip(KEY_MAX, model.maxLabel ?? t("chart.legend.max"), line("var(--secondary-text-color)", "dash")) : nothing}
         ${markers.map((marker) =>
-          chip(marker.key, marker.marker.name, line(marker.color, effectiveFactor(marker.marker) === undefined ? "dot" : "dash")),
+          chip(marker.key, marker.marker.name, line(marker.color, withCurve(marker) ? "dash" : "dot")),
         )}
       </div>
       ${shownMarkers.length === 0
@@ -734,9 +874,8 @@ export class SetpointCurveChart extends LitElement {
         : html`<ul class="legend">
             ${shownMarkers.map((marker) => html`<li style="--marker-color: ${marker.color}">${this._markerText(marker.marker)}</li>`)}
           </ul>`}
-      ${markers.some((marker) => effectiveFactor(marker.marker) !== undefined)
-        ? html`<p class="note">${t("chart.dashed_help")}</p>`
-        : nothing}
+      ${markers.some(withCurve) ? html`<p class="note">${t("chart.dashed_help")}</p>` : nothing}
+      ${model.inverted === true ? html`<p class="note">${t("chart.inverted_help")}</p>` : nothing}
       ${!g.showMax && model.maxOffset > 0
         ? html`<p class="note">${t("chart.max_outside", { value: this._format(model.maxOffset) })}</p>`
         : nothing}
@@ -790,11 +929,13 @@ export class SetpointCurveChart extends LitElement {
       return;
     }
     const factor = event.shiftKey ? 10 : 1;
+    // Graphique inversé : le décalage grandit vers le bas.
+    const up = this.model?.inverted === true ? -1 : 1;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-limits.gapStep * factor, 0],
       ArrowRight: [limits.gapStep * factor, 0],
-      ArrowUp: [0, limits.offsetStep * factor],
-      ArrowDown: [0, -limits.offsetStep * factor],
+      ArrowUp: [0, limits.offsetStep * factor * up],
+      ArrowDown: [0, -limits.offsetStep * factor * up],
     };
     const move = moves[event.key];
     if (move === undefined) {
@@ -861,6 +1002,21 @@ export function describeMarker(marker: Marker, format: (value: number) => string
     }
   }
   return text;
+}
+
+/**
+ * La description courte d'un thermostat sous le graphique, par exemple :
+ * « Salon : écart 8,3 °C → décalage 0,78 °C ». Le décalage est le décalage
+ * final (après correction intérieure) ; le détail est dans le tableau résumé.
+ */
+export function describeShort(marker: Marker, format: (value: number) => string): string {
+  const gap = format(marker.gap);
+  const offset = marker.final_offset ?? marker.offset;
+  if (offset === null) {
+    return t("chart.marker_no_value", { name: marker.name, gap });
+  }
+  const text = t("chart.marker_short", { name: marker.name, gap, offset: format(offset) });
+  return marker.enabled === false ? text + t("chart.marker_off") : text;
 }
 
 /** Les éléments masqués retenus par le navigateur (rien si le navigateur refuse). */

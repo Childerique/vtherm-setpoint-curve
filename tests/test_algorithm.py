@@ -31,6 +31,9 @@ from custom_components.vtherm_setpoint_curve.curve import (
     CURVE_UNKNOWN_TYPE,
     CurveError,
     FormulaCurve,
+    IndoorFormulaCurve,
+    IndoorLineCurve,
+    IndoorLogisticCurve,
     LineCurve,
     LogisticCurve,
 )
@@ -330,20 +333,136 @@ def test_indoor_factor_disabled_by_default():
     assert indoor_factor(Settings(), HEAT, 20, 18) == 1.0
 
 
-@pytest.mark.parametrize(("room", "factor"), [(21, 1.5), (20, 1.0), (19, 0.5), (18, 0.0), (15, 0.0), (25, 1.5)])
+@pytest.mark.parametrize(("room", "factor"), [(21, 1.0), (20, 1.0), (19, 0.5), (18, 0.0), (15, 0.0), (25, 1.0)])
 def test_indoor_factor_heat(room, factor):
+    """Réglages par défaut depuis la 0.8 : droite, gain 0,5, facteur entre 0 et 1."""
     settings = Settings(indoor_enabled=True)
     assert indoor_factor(settings, HEAT, 20, room) == pytest.approx(factor)
 
 
+@pytest.mark.parametrize(("room", "factor"), [(21, 1.5), (20, 1.0), (19, 0.5), (25, 1.5)])
+def test_indoor_factor_heat_max_above_1(room, factor):
+    """Avec un facteur maximal au-dessus de 1 (1,5 : le défaut avant la 0.8)."""
+    settings = Settings(indoor_enabled=True, factor_max=1.5)
+    assert indoor_factor(settings, HEAT, 20, room) == pytest.approx(factor)
+
+
 def test_indoor_factor_cool_is_symmetric():
-    settings = Settings(indoor_enabled=True)
+    settings = Settings(indoor_enabled=True, factor_max=1.5)
     assert indoor_factor(settings, COOL, 24, 23) == pytest.approx(1.5)
     assert indoor_factor(settings, COOL, 24, 25) == pytest.approx(0.5)
 
 
 def test_indoor_factor_unknown_room():
     assert indoor_factor(Settings(indoor_enabled=True), HEAT, 20, None) == 1.0
+
+
+# --- courbes du facteur intérieur (depuis la 0.8) ----------------------------------
+
+
+def test_indoor_line_curve():
+    curve = IndoorLineCurve(0.5, 0.0, 1.0)
+    assert [curve(e) for e in (-3, -1, 0, 1, 2, 5)] == pytest.approx([1.0, 1.0, 1.0, 0.5, 0.0, 0.0])
+
+
+def test_indoor_logistic_curve_is_the_smoothed_line():
+    """Courbe en S : même milieu et même pente que la droite, entre les bornes."""
+    curve = IndoorLogisticCurve(0.5, 0.0, 1.0)
+    # Milieu des bornes (0,5) atteint au même écart que la droite (e = 1).
+    assert curve(1.0) == pytest.approx(0.5)
+    # Même pente que la droite à cet endroit (−0,5 par °C).
+    slope = (curve(1.0 + 1e-6) - curve(1.0 - 1e-6)) / 2e-6
+    assert slope == pytest.approx(-0.5, rel=1e-4)
+    # Valeurs annoncées dans curve.py.
+    assert curve(0.0) == pytest.approx(0.8808, abs=1e-4) and curve(2.0) == pytest.approx(0.1192, abs=1e-4)
+    # Toujours entre les bornes, et décroissante.
+    values = [curve(e / 10) for e in range(-200, 201)]
+    assert all(0.0 <= v <= 1.0 for v in values)
+    assert all(a >= b for a, b in itertools.pairwise(values))
+    # Écarts extrêmes : pas de dépassement de capacité.
+    assert curve(1e9) == pytest.approx(0.0) and curve(-1e9) == pytest.approx(1.0)
+
+
+def test_indoor_logistic_curve_other_bounds():
+    curve = IndoorLogisticCurve(1.0, 0.2, 1.5)
+    middle = (0.2 + 1.5) / 2
+    e0 = (1 - middle) / 1.0
+    assert curve(e0) == pytest.approx(middle)
+    slope = (curve(e0 + 1e-6) - curve(e0 - 1e-6)) / 2e-6
+    assert slope == pytest.approx(-1.0, rel=1e-4)
+
+
+@pytest.mark.parametrize(("gain", "low", "high"), [(0.0, 0.0, 1.0), (0.5, 1.0, 1.0)])
+def test_indoor_logistic_curve_without_slope_is_the_line(gain, low, high):
+    """Gain nul ou bornes égales : facteur constant, comme la droite."""
+    logistic, line = IndoorLogisticCurve(gain, low, high), IndoorLineCurve(gain, low, high)
+    assert all(logistic(e) == line(e) for e in (-5, -1, 0, 1, 5))
+
+
+def test_indoor_formula_curve():
+    curve = IndoorFormulaCurve.from_text("1 - 0.5 * x", 0.0, 1.0)
+    assert [curve(e) for e in (-2, 0, 1, 3)] == pytest.approx([1.0, 1.0, 0.5, 0.0])
+    with pytest.raises(CurveError) as err:
+        IndoorFormulaCurve.from_text("1 -", 0.0, 1.0)
+    assert err.value.code == "formula_unexpected_end" and err.value.indoor is True
+    with pytest.raises(CurveError) as err:
+        IndoorFormulaCurve.from_text("1 / x", 0.0, 1.0)(0.0)
+    assert err.value.code == "formula_division_by_zero" and err.value.indoor is True
+
+
+def test_default_indoor_formula_is_the_default_line():
+    line = Settings(indoor_enabled=True).indoor_curve()
+    formula = Settings(indoor_enabled=True, indoor_curve_type=CURVE_FORMULA).indoor_curve()
+    assert all(line(e / 4) == pytest.approx(formula(e / 4)) for e in range(-20, 21))
+
+
+@pytest.mark.parametrize("kind", [CURVE_LINE, CURVE_LOGISTIC, CURVE_FORMULA])
+def test_indoor_factor_uses_the_chosen_curve(kind):
+    settings = Settings(indoor_enabled=True, indoor_curve_type=kind, indoor_formula="0.25")
+    expected = {CURVE_LINE: 0.5, CURVE_LOGISTIC: 0.5, CURVE_FORMULA: 0.25}[kind]
+    # Chauffage, consigne 20, pièce 19 : écart intérieur 1.
+    assert indoor_factor(settings, HEAT, 20, 19) == pytest.approx(expected)
+    # Clim : écart intérieur = pièce − consigne.
+    assert indoor_factor(settings, COOL, 24, 25) == pytest.approx(expected)
+
+
+def test_indoor_curve_errors():
+    """Une formule du facteur mal écrite n'est une erreur que si la correction est activée."""
+    wrong = Settings(indoor_curve_type=CURVE_FORMULA, indoor_formula="1 -")
+    assert wrong.curve_error() is None
+    error = replace(wrong, indoor_enabled=True).curve_error()
+    assert error is not None and error.indoor and error.code == "formula_unexpected_end"
+    with pytest.raises(CurveError) as err:
+        Settings(indoor_enabled=True, indoor_curve_type="?").indoor_curve()
+    assert err.value.code == CURVE_UNKNOWN_TYPE and err.value.indoor
+    # Calcul impossible pour l'écart du moment : compute lève l'erreur.
+    settings = Settings(indoor_enabled=True, indoor_curve_type=CURVE_FORMULA, indoor_formula="1 / x")
+    with pytest.raises(CurveError) as err:
+        compute(settings, _inputs(indoor=17.5))
+    assert err.value.indoor and err.value.code == "formula_division_by_zero"
+
+
+def test_apply_changes_indoor_curve():
+    from custom_components.vtherm_setpoint_curve.changes import ChangeError, apply_changes  # noqa: PLC0415
+
+    base = Settings()
+    # Type de courbe du facteur : une des trois valeurs.
+    assert apply_changes(base, {"indoor_curve_type": "logistic"}, central=True).indoor_curve_type == "logistic"
+    with pytest.raises(ChangeError) as err:
+        apply_changes(base, {"indoor_curve_type": "spline"}, central=True)
+    assert err.value.code == "wrong_type" and err.value.field == "indoor_curve_type"
+    # Formule du facteur fausse, et qui sert : refusée, sur le bon champ.
+    with pytest.raises(ChangeError) as err:
+        apply_changes(base, {"indoor_enabled": True, "indoor_curve_type": "formula", "indoor_formula": "1 -"}, central=True)
+    assert err.value.code == "curve_formula_unexpected_end" and err.value.field == "indoor_formula"
+    # Fausse et qui ne sert pas (autre type, ou correction éteinte) : la dernière
+    # formule valide est gardée.
+    kept = apply_changes(base, {"indoor_formula": "1 -"}, central=True)
+    assert kept.indoor_formula == base.indoor_formula
+    kept = apply_changes(base, {"indoor_curve_type": "formula", "indoor_formula": "1 -"}, central=True)
+    assert kept.indoor_formula == base.indoor_formula and kept.indoor_curve_type == "formula"
+    # Correcte : enregistrée, même si elle ne sert pas encore.
+    assert apply_changes(base, {"indoor_formula": "0.5"}, central=True).indoor_formula == "0.5"
 
 
 # --- calcul complet ---------------------------------------------------------------
@@ -476,7 +595,17 @@ def _to_f(celsius):
     return celsius * 1.8 + 32
 
 
-@pytest.mark.parametrize("settings", [Settings(), LINE, Settings(curve_type=CURVE_FORMULA, formula="2 - 0.1 * x")], ids=["S", "droite", "formule"])
+@pytest.mark.parametrize(
+    "settings",
+    [
+        Settings(),
+        LINE,
+        Settings(curve_type=CURVE_FORMULA, formula="2 - 0.1 * x"),
+        Settings(indoor_curve_type=CURVE_LOGISTIC, factor_max=1.5),
+        Settings(indoor_curve_type=CURVE_FORMULA, indoor_formula="clamp(1.2 - 0.4 * x, 0, 1.5)", factor_max=1.5),
+    ],
+    ids=["S", "droite", "formule", "facteur S", "facteur formule"],
+)
 @pytest.mark.parametrize("mode,setpoint,outdoor,indoor", [(HEAT, 17.5, 8.0, 18.5), (HEAT, 21.0, -3.0, 20.0), (COOL, 24.0, 33.5, 25.0)])
 def test_fahrenheit_gives_the_same_physical_result(settings, mode, setpoint, outdoor, indoor):
     """Les mêmes réglages (en °C) donnent le même décalage physique, que HA soit en °C ou en °F."""

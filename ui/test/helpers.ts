@@ -18,9 +18,11 @@ export const CENTRAL_SETTINGS: CurveSettings = {
   formula: "2 - 0.1 * x",
   hysteresis: 0.1,
   indoor_enabled: false,
+  indoor_curve_type: "line",
   indoor_gain: 1,
   factor_min: 0,
   factor_max: 2,
+  indoor_formula: "1 - 0.5 * x",
 };
 
 export function thermostatSettings(overrides: Partial<ThermostatSettings> = {}): ThermostatSettings {
@@ -80,6 +82,15 @@ export function makeSnapshot(settings: ThermostatSettings = thermostatSettings()
   };
 }
 
+/** La courbe du facteur intérieur telle que la calcule le plugin (droite 1 − gain × e). */
+export function makeIndoorPreview(gain = 1, low = 0, high = 2): NonNullable<Preview["indoor"]> {
+  const points: [number, number | null][] = [];
+  for (let e = -5; e <= 5; e += 0.5) {
+    points.push([e, Math.min(high, Math.max(low, 1 - gain * e))]);
+  }
+  return { points, range: [-5, 5], factor_min: low, factor_max: high, curve_type: "line", formula: "1 - 0.5 * x", warning: null };
+}
+
 export function makePreview(overrides: Partial<Preview> = {}): Preview {
   const points: [number, number | null][] = [];
   for (let gap = -8; gap <= 33; gap += 1) {
@@ -105,6 +116,7 @@ export function makePreview(overrides: Partial<Preview> = {}): Preview {
         setpoint: 17.5,
         outdoor: 8,
         indoor: 17.5,
+        indoor_gap: 0,
         requested: 17.5,
         offset: 1.05,
         factor: 1,
@@ -116,6 +128,7 @@ export function makePreview(overrides: Partial<Preview> = {}): Preview {
     ],
     error: null,
     warning: null,
+    indoor: makeIndoorPreview(),
     ...overrides,
   };
 }
