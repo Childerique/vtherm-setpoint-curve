@@ -139,7 +139,7 @@ export class ThermostatCurveCard extends CurveCardBase {
   private _renderInherited(snapshot: Snapshot): TemplateResult {
     const lines = summaryOf(snapshot.central, (value) => this.format(value));
     return html`
-      ${this.renderCharts(snapshot, snapshot.central, false)} ${this.renderGeneralProblem()}
+      ${this.renderGeneralProblem()} ${this.renderPanels(snapshot, snapshot.central, false)}
       <p class="intro">${t("central.inherited")}</p>
       <ul class="summary">
         ${lines.map((line) => html`<li>${line}</li>`)}

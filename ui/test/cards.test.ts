@@ -300,9 +300,13 @@ describe("calcul et correction intérieure", () => {
       model: { markers: { gap: number; offset: number }[]; maxOffset: number; points: unknown[]; inverted?: boolean };
     })[];
     expect(charts).toHaveLength(2);
-    // Les deux graphiques à la suite, avant les réglages.
-    const settings = card.shadowRoot?.querySelector(".settings");
-    expect(charts[1]!.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Chaque graphique dans son panneau, au-dessus de ses réglages.
+    const outdoor = card.shadowRoot?.querySelector('[data-panel="outdoor"]');
+    const indoorPanel = card.shadowRoot?.querySelector('[data-panel="indoor"]');
+    expect(outdoor?.contains(charts[0]!)).toBe(true);
+    expect(indoorPanel?.contains(charts[1]!)).toBe(true);
+    const outdoorSettings = outdoor?.querySelector(".panel-settings");
+    expect(charts[0]!.compareDocumentPosition(outdoorSettings!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(charts[0]?.model.inverted).toBe(true);
     expect(charts[1]?.model.inverted).not.toBe(true);
     expect(charts[1]?.model.markers[0]).toMatchObject({ gap: 1.4, offset: 0.3 });
@@ -312,12 +316,10 @@ describe("calcul et correction intérieure", () => {
     // Sur le graphique principal : la courbe en pointillé du thermostat.
     await settle(charts[0] as unknown as { updateComplete: Promise<unknown> });
     expect(charts[0]?.shadowRoot?.querySelectorAll("path.dashed").length).toBeGreaterThan(0);
-    // Les réglages sur deux colonnes : courbe extérieure, correction intérieure.
-    const columns = card.shadowRoot?.querySelectorAll(".settings .column") ?? [];
-    expect(columns).toHaveLength(2);
-    expect(columns[0]?.querySelector('[data-key="curve_type"]')).not.toBeNull();
-    expect(columns[1]?.querySelector('[data-key="indoor_curve_type"]')).not.toBeNull();
-    expect(columns[1]?.querySelector('[data-key="indoor_gain"]')).not.toBeNull();
+    // Les réglages de chaque panneau : courbe extérieure, correction intérieure.
+    expect(outdoor?.querySelector('.panel-settings [data-key="curve_type"]')).not.toBeNull();
+    expect(indoorPanel?.querySelector('.panel-settings [data-key="indoor_curve_type"]')).not.toBeNull();
+    expect(indoorPanel?.querySelector('.panel-settings [data-key="indoor_gain"]')).not.toBeNull();
   });
 
   it("facteur intérieur en formule : champ formule, sans gain, avec son aide", async () => {
@@ -329,11 +331,11 @@ describe("calcul et correction intérieure", () => {
     await settle(card);
     await wait(PREVIEW_DELAY_MS + 50);
     await settle(card);
-    const columns = card.shadowRoot?.querySelectorAll(".settings .column") ?? [];
-    expect(columns[1]?.querySelector('[data-key="indoor_formula"]')).not.toBeNull();
-    expect(columns[1]?.querySelector('[data-key="indoor_gain"]')).toBeNull();
-    expect(columns[1]?.textContent).toContain("x = the indoor gap in °C");
-    expect(columns[1]?.textContent).toContain("1 - sigmoid(2 * (x - 1))");
+    const indoorPanel = card.shadowRoot?.querySelector('[data-panel="indoor"]');
+    expect(indoorPanel?.querySelector('[data-key="indoor_formula"]')).not.toBeNull();
+    expect(indoorPanel?.querySelector('[data-key="indoor_gain"]')).toBeNull();
+    expect(indoorPanel?.textContent).toContain("x = the indoor gap in °C");
+    expect(indoorPanel?.textContent).toContain("1 - sigmoid(2 * (x - 1))");
     field(card, "indoor_formula").change("0.5");
     await wait(PREVIEW_DELAY_MS + 50);
     await settle(card);
@@ -386,6 +388,60 @@ describe("calcul et correction intérieure", () => {
     await settle(card);
     const text = card.shadowRoot?.textContent ?? "";
     expect(text).not.toContain("°F");
+  });
+});
+
+describe("disposition : panneaux", () => {
+  const panelButton = (card: HTMLElement, panel: string, className: string) =>
+    card.shadowRoot?.querySelector(`[data-panel="${panel}"] .${className}`) as unknown as MockHaElement & { click(): void };
+
+  it("agrandir un panneau et masquer ses réglages ; le navigateur le retient", async () => {
+    window.localStorage.clear();
+    const { card } = await renderCentral();
+    const outdoor = () => card.shadowRoot?.querySelector('[data-panel="outdoor"]');
+    expect(outdoor()?.classList.contains("wide")).toBe(false);
+    expect(outdoor()?.querySelector(".panel-settings")).not.toBeNull();
+    panelButton(card, "outdoor", "layout-wide").click();
+    panelButton(card, "outdoor", "layout-settings").click();
+    await settle(card);
+    expect(outdoor()?.classList.contains("wide")).toBe(true);
+    expect(outdoor()?.querySelector(".panel-settings")).toBeNull();
+    // Le graphique reste.
+    expect(outdoor()?.querySelector("vtherm-setpoint-curve-chart")).not.toBeNull();
+    expect(JSON.parse(window.localStorage.getItem("vtherm-setpoint-curve:layout:central") ?? "{}")).toEqual({
+      wide: ["outdoor"],
+      hidden: ["outdoor"],
+    });
+    // Un autre écran des réglages centraux reprend la disposition.
+    const { card: other } = await renderCentral();
+    expect(other.shadowRoot?.querySelector('[data-panel="outdoor"]')?.classList.contains("wide")).toBe(true);
+    expect(other.shadowRoot?.querySelector('[data-panel="outdoor"] .panel-settings')).toBeNull();
+    window.localStorage.clear();
+  });
+
+  it("un refus sur un réglage masqué s'affiche en haut, avec son nom", async () => {
+    window.localStorage.clear();
+    const { card, plugin } = await renderCentral();
+    plugin.preview = (message) =>
+      (message["changes"] as Record<string, unknown>)["max_offset"] === 0.2
+        ? { error: { code: "value_out_of_range", field: "max_offset", details: { value: 0.2, min: 0.5, max: 20 } } }
+        : makePreview();
+    field(card, "max_offset").change(0.2);
+    panelButton(card, "outdoor", "layout-settings").click();
+    await wait(PREVIEW_DELAY_MS + 50);
+    await settle(card);
+    expect(card.shadowRoot?.querySelector(".card-content > ha-alert, .card-content > .plain-alert")?.textContent).toContain(
+      "Maximum shift: The value must be between 0.5 and 20.",
+    );
+    window.localStorage.clear();
+  });
+
+  it("correction intérieure éteinte : le panneau ne montre que son interrupteur", async () => {
+    const { card } = await renderCentral();
+    const indoor = card.shadowRoot?.querySelector('[data-panel="indoor"]');
+    expect(indoor?.querySelector('[data-key="indoor_enabled"]')).not.toBeNull();
+    expect(indoor?.querySelector("vtherm-setpoint-curve-chart")).toBeNull();
+    expect(indoor?.querySelector(".layout-settings")).toBeNull();
   });
 });
 

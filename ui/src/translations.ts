@@ -34,7 +34,11 @@ export const en = {
     "This thermostat uses the central settings. Change them in the general configuration, section “Setpoint curve”.",
 
   // Forme de la courbe
-  "section.curve": "Curve",
+  "panel.outdoor": "Outdoor curve",
+  "layout.expand": "Enlarge",
+  "layout.shrink": "Shrink",
+  "layout.show_settings": "Show settings",
+  "layout.hide_settings": "Hide settings",
   "field.curve_type.label": "Type of curve",
   "curve_type.line": "Straight line through 2 points",
   "curve_type.logistic": "S curve",
@@ -85,7 +89,6 @@ export const en = {
 
   // Graphique
   "chart.label": "Shift of the setpoint as a function of the gap",
-  "chart.outdoor_title": "Shift according to the outdoor gap",
   "chart.axis.gap": "Gap (°C)",
   "chart.axis.offset": "Shift (°C)",
   "chart.max": "max {value}",
@@ -108,6 +111,7 @@ export const en = {
   "chart.same_curves": "Same line, one hidden under the other: {groups}.",
   "chart.same_curves_and": " and ",
   "chart.same_curves_sep": "; ",
+  "chart.help": "How to read the chart",
   "chart.inverted_help":
     "The shift is subtracted from the setpoint when heating, hence the negative values; when cooling, it is added.",
   "chart.marker_no_value": "{name}: gap {gap} °C → no value",
@@ -293,7 +297,11 @@ const fr = {
   "central.inherited":
     "Ce thermostat utilise les réglages centraux. Ils se modifient dans la configuration générale, rubrique « Courbe de consigne ».",
 
-  "section.curve": "Courbe",
+  "panel.outdoor": "Courbe extérieure",
+  "layout.expand": "Agrandir",
+  "layout.shrink": "Réduire",
+  "layout.show_settings": "Afficher les réglages",
+  "layout.hide_settings": "Masquer les réglages",
   "field.curve_type.label": "Type de courbe",
   "curve_type.line": "Droite qui passe par 2 points",
   "curve_type.logistic": "Courbe en S",
@@ -341,7 +349,6 @@ const fr = {
   "field.indoor_formula.stored": "Formule du facteur enregistrée, utilisée si tu choisis « Ma propre formule » :",
 
   "chart.label": "Décalage de la consigne selon l'écart",
-  "chart.outdoor_title": "Décalage selon l'écart extérieur",
   "chart.axis.gap": "Écart (°C)",
   "chart.axis.offset": "Décalage (°C)",
   "chart.max": "max {value}",
@@ -364,6 +371,7 @@ const fr = {
   "chart.same_curves": "Même tracé, l'une cachée sous l'autre : {groups}.",
   "chart.same_curves_and": " et ",
   "chart.same_curves_sep": " ; ",
+  "chart.help": "Lire le graphique",
   "chart.inverted_help":
     "Le décalage est retiré de la consigne en chauffage, d'où les valeurs négatives ; en climatisation, il est ajouté.",
   "chart.marker_no_value": "{name} : écart {gap} °C → pas de valeur",

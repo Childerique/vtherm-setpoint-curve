@@ -606,6 +606,15 @@ export class SetpointCurveChart extends LitElement {
       color: var(--secondary-text-color);
       margin: 4px 0 0;
     }
+    details.help {
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+    }
+    details.help > summary {
+      cursor: pointer;
+      color: var(--primary-color);
+      width: fit-content;
+    }
   `;
 
   static override properties = {
@@ -619,6 +628,7 @@ export class SetpointCurveChart extends LitElement {
     xTitle: { type: String },
     yTitle: { type: String },
     describe: { attribute: false },
+    notes: { attribute: false },
     _dragging: { state: true },
     _width: { state: true },
     _hidden: { state: true },
@@ -634,6 +644,8 @@ export class SetpointCurveChart extends LitElement {
   declare xTitle: string;
   declare yTitle: string;
   declare describe: ((marker: ChartMarker) => string) | undefined;
+  /** Des explications de l'écran, ajoutées à celles du graphique (repliées sous « Lire le graphique »). */
+  declare notes: readonly string[];
   /** Le point en cours de déplacement à la souris ou au doigt. */
   declare _dragging: number | undefined;
   /** La largeur mesurée de l'élément, en pixels. */
@@ -657,6 +669,7 @@ export class SetpointCurveChart extends LitElement {
     this.xTitle = "";
     this.yTitle = "";
     this.describe = undefined;
+    this.notes = [];
     this._dragging = undefined;
     this._width = undefined;
     this._hidden = new Set();
@@ -864,6 +877,17 @@ export class SetpointCurveChart extends LitElement {
     `;
   }
 
+  /** Les explications du graphique, repliées pour garder l'écran compact. */
+  private _renderHelp(texts: readonly string[]): TemplateResult | typeof nothing {
+    if (texts.length === 0) {
+      return nothing;
+    }
+    return html`<details class="help">
+      <summary>${t("chart.help")}</summary>
+      ${texts.map((text) => html`<p class="note">${text}</p>`)}
+    </details>`;
+  }
+
   /** Les courbes affichées qui ont le même tracé (l'une cache l'autre) : dit lesquelles. */
   private _renderSameCurves(model: ChartModel, curves: readonly DrawnCurve[]): TemplateResult | typeof nothing {
     const names = new Map(model.markers.map((marker) => [thermostatKey(marker.uid), marker.name]));
@@ -904,9 +928,12 @@ export class SetpointCurveChart extends LitElement {
         : html`<ul class="legend">
             ${shownMarkers.map((marker) => html`<li style="--marker-color: ${marker.color}">${this._markerText(marker.marker)}</li>`)}
           </ul>`}
-      ${markers.some(withCurve) ? html`<p class="note">${t("chart.dashed_help")}</p>` : nothing}
       ${this._renderSameCurves(model, curves)}
-      ${model.inverted === true ? html`<p class="note">${t("chart.inverted_help")}</p>` : nothing}
+      ${this._renderHelp([
+        ...(markers.some(withCurve) ? [t("chart.dashed_help")] : []),
+        ...(model.inverted === true ? [t("chart.inverted_help")] : []),
+        ...this.notes,
+      ])}
       ${!g.showMax && model.maxOffset > 0
         ? html`<p class="note">${t("chart.max_outside", { value: this._format(model.maxOffset) })}</p>`
         : nothing}

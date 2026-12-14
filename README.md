@@ -165,9 +165,11 @@ plugin lui-même : elle ne peut rien faire d'autre qu'un calcul.
 
 Si le tableau de bord VTherm est installé, le plugin y ajoute :
 - **Configuration générale → Courbe de consigne** : les réglages centraux. En tête, un **tableau
-  résumé** de chaque thermostat qui les suit ; puis les graphiques ; puis les réglages sur deux
-  colonnes (courbe extérieure et arrondi à gauche, correction intérieure à droite ; une seule colonne
-  sur un écran étroit).
+  résumé** de chaque thermostat qui les suit ; puis deux panneaux côte à côte (l'un sous l'autre sur
+  un écran étroit) : la **courbe extérieure** et la **correction intérieure**, chacun avec son
+  graphique au-dessus de ses réglages. Chaque panneau a un bouton **Agrandir** (toute la largeur) et
+  un bouton **Masquer les réglages** ; le navigateur retient ces choix. Les explications des
+  graphiques sont repliées sous « Lire le graphique ».
 - **Menu de chaque VTherm over_climate → Courbe de consigne** : l'état du dernier calcul et le
   tableau résumé du thermostat, ses deux interrupteurs, puis les graphiques et le résumé des réglages
   centraux, ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
@@ -191,7 +193,7 @@ correction intérieure est allumée, la courbe réelle de chaque thermostat est 
 superposent alternent leurs couleurs, aucune ne disparaît sous une autre. Les noms des thermostats
 ne se chevauchent pas, même quand leurs points sont au même endroit.
 
-Juste dessous, le **second graphique** (correction intérieure allumée) montre le facteur selon
+Le **second graphique**, dans le panneau de la correction intérieure (quand elle est allumée), montre le facteur selon
 l'écart intérieur, calculé par le plugin pour le type de courbe choisi, avec le point de chaque
 thermostat.
 

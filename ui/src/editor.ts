@@ -154,6 +154,35 @@ export function fieldLabel(field: string): string | undefined {
   return key === undefined ? undefined : t(key);
 }
 
+/** La disposition des panneaux, retenue par le navigateur. */
+export interface Layout {
+  /** Les panneaux agrandis sur toute la largeur (« outdoor », « indoor »). */
+  readonly wide: readonly string[];
+  /** Les panneaux dont les réglages sont masqués. */
+  readonly hidden: readonly string[];
+}
+
+/** La disposition retenue par le navigateur (rien de particulier s'il refuse ou n'a rien retenu). */
+export function loadLayout(key: string): Layout {
+  try {
+    const raw = window.localStorage.getItem(`vtherm-setpoint-curve:layout:${key}`);
+    const parsed: unknown = raw === null ? {} : JSON.parse(raw);
+    const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+    const record = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+    return { wide: list(record["wide"]), hidden: list(record["hidden"]) };
+  } catch {
+    return { wide: [], hidden: [] };
+  }
+}
+
+function saveLayout(key: string, layout: Layout): void {
+  try {
+    window.localStorage.setItem(`vtherm-setpoint-curve:layout:${key}`, JSON.stringify(layout));
+  } catch {
+    // Navigation privée, stockage bloqué... : le choix vaut pour cette page seulement.
+  }
+}
+
 /** Limites de secours, si le plugin n'en donne pas (ancienne version...). */
 const DEFAULT_LIMIT: Limit = { min: -1000, max: 1000, step: 0.05, unit: null };
 
@@ -209,18 +238,48 @@ export abstract class CurveCardBase extends LitElement {
       .chart {
         margin: 8px 0 16px;
       }
-      .chart-title {
-        margin: 16px 0 4px;
-      }
-      /* Les réglages sur deux colonnes (une seule sur un écran étroit). */
-      .settings {
+      /* Deux panneaux côte à côte (un seul par ligne sur un écran étroit). */
+      .panels {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-        gap: 0 32px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+        gap: 8px 24px;
         align-items: start;
+        margin-top: 8px;
       }
-      .column {
+      .panel {
         min-width: 0;
+      }
+      .panel.wide {
+        grid-column: 1 / -1;
+      }
+      /* Trop étroit pour deux panneaux côte à côte : « Agrandir » ne sert à rien. */
+      .panels {
+        container-type: inline-size;
+      }
+      @container (max-width: 863px) {
+        .layout-wide {
+          display: none;
+        }
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        border-bottom: 1px solid var(--divider-color);
+        margin: 8px 0 4px;
+      }
+      .panel-head h3 {
+        margin: 8px 0;
+      }
+      .panel-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .panel .chart {
+        margin: 4px 0 8px;
       }
       .summary-table .groups th {
         text-align: center;
@@ -371,6 +430,7 @@ export abstract class CurveCardBase extends LitElement {
     _saveProblem: { state: true },
     _saved: { state: true },
     _empty: { state: true },
+    _layout: { state: true },
   };
 
   declare hass: Hass | undefined;
@@ -396,6 +456,8 @@ export abstract class CurveCardBase extends LitElement {
   declare _saved: boolean;
   /** Les champs numériques vidés par l'utilisateur (Enregistrer est bloqué). */
   declare _empty: ReadonlySet<string>;
+  /** La disposition choisie : panneaux agrandis, panneaux dont les réglages sont masqués. */
+  declare _layout: Layout;
 
   private _signature = "";
   private _previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -421,6 +483,7 @@ export abstract class CurveCardBase extends LitElement {
     this._saveProblem = undefined;
     this._saved = false;
     this._empty = new Set();
+    this._layout = { wide: [], hidden: [] };
   }
 
   // --- ce que chaque écran précise -----------------------------------------
@@ -441,6 +504,7 @@ export abstract class CurveCardBase extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this._layout = loadLayout(this._layoutKey);
     // Remis dans la page après en avoir été retiré : l'état a pu changer
     // entre-temps. (La première fois, c'est updated() qui lit l'état.)
     if (this.hasUpdated && this.hass !== undefined) {
@@ -570,13 +634,19 @@ export abstract class CurveCardBase extends LitElement {
    * concerne un réglage caché est affiché en haut, avec le nom du réglage.
    */
   protected shownFields(values: Values): Set<string> {
-    const fields = ["curve", "curve_type", "max_offset", "hysteresis", "indoor_enabled"];
-    if (values["curve_type"] === "formula") {
-      fields.push("formula");
-    } else {
-      fields.push("gap_1", "offset_1", "gap_2", "offset_2");
+    // « curve » : l'erreur de la courbe entière, sous le graphique (toujours visible).
+    const fields = ["curve", "indoor_enabled"];
+    // Les réglages d'un panneau masqué ne sont pas à l'écran : un refus qui les
+    // concerne s'affiche alors en haut.
+    if (!this._layout.hidden.includes("outdoor")) {
+      fields.push("curve_type", "max_offset", "hysteresis");
+      if (values["curve_type"] === "formula") {
+        fields.push("formula");
+      } else {
+        fields.push("gap_1", "offset_1", "gap_2", "offset_2");
+      }
     }
-    if (values["indoor_enabled"] === true) {
+    if (values["indoor_enabled"] === true && !this._layout.hidden.includes("indoor")) {
       fields.push("indoor_curve_type", "factor_min", "factor_max");
       fields.push(values["indoor_curve_type"] === "formula" ? "indoor_formula" : "indoor_gain");
     }
@@ -866,12 +936,64 @@ export abstract class CurveCardBase extends LitElement {
   }
 
   /**
-   * Les graphiques, l'un sous l'autre : la courbe extérieure, puis (correction
-   * intérieure activée) le facteur intérieur.
+   * Les deux panneaux, côte à côte (l'un sous l'autre sur un écran étroit) :
+   * la courbe extérieure, et la correction intérieure. Chacun a son graphique
+   * au-dessus de ses réglages, un bouton pour l'agrandir sur toute la largeur
+   * et un bouton pour afficher ou masquer ses réglages (choix retenus par le
+   * navigateur). settings : les réglages de chaque panneau (rien : le
+   * thermostat suit les réglages centraux, graphiques seuls).
    */
-  protected renderCharts(snapshot: Snapshot, curve: Values, editable: boolean): TemplateResult {
-    return html`${this.renderChart(snapshot, curve, editable)}
-    ${curve["indoor_enabled"] === true ? this.renderIndoorChart() : nothing}`;
+  protected renderPanels(
+    snapshot: Snapshot,
+    curve: Values,
+    chartEditable: boolean,
+    settings?: { readonly outdoor: TemplateResult; readonly indoor: TemplateResult; readonly indoorSwitch: TemplateResult },
+  ): TemplateResult {
+    const indoorOn = curve["indoor_enabled"] === true;
+    return html`<div class="panels">
+      ${this._panel("outdoor", t("panel.outdoor"), this.renderChart(snapshot, curve, chartEditable), settings?.outdoor)}
+      ${settings === undefined && !indoorOn
+        ? nothing
+        : this._panel(
+            "indoor",
+            t("section.indoor"),
+            html`${settings?.indoorSwitch ?? nothing}${indoorOn ? this.renderIndoorChart() : nothing}`,
+            indoorOn ? settings?.indoor : undefined,
+          )}
+    </div>`;
+  }
+
+  /** Un panneau : titre et boutons, contenu (graphique), puis ses réglages s'ils sont affichés. */
+  private _panel(key: string, title: string, top: TemplateResult, settings: TemplateResult | undefined): TemplateResult {
+    const wide = this._layout.wide.includes(key);
+    const hidden = this._layout.hidden.includes(key);
+    return html`<section class="panel ${wide ? "wide" : ""}" data-panel=${key}>
+      <div class="panel-head">
+        <h3>${title}</h3>
+        <div class="panel-actions">
+          ${button(t(wide ? "layout.shrink" : "layout.expand"), () => this._toggleLayout("wide", key), { className: "layout-wide" })}
+          ${settings === undefined
+            ? nothing
+            : button(t(hidden ? "layout.show_settings" : "layout.hide_settings"), () => this._toggleLayout("hidden", key), {
+                className: "layout-settings",
+              })}
+        </div>
+      </div>
+      ${top} ${settings === undefined || hidden ? nothing : html`<div class="panel-settings">${settings}</div>`}
+    </section>`;
+  }
+
+  /** Agrandit / réduit un panneau, ou affiche / masque ses réglages ; le navigateur le retient. */
+  private _toggleLayout(kind: "wide" | "hidden", key: string): void {
+    const list = this._layout[kind];
+    const next = list.includes(key) ? list.filter((item) => item !== key) : [...list, key];
+    this._layout = { ...this._layout, [kind]: next };
+    saveLayout(this._layoutKey, this._layout);
+  }
+
+  /** Où le navigateur retient la disposition : une pour les réglages centraux, une pour les thermostats. */
+  private get _layoutKey(): string {
+    return this.target === CENTRAL ? "central" : "thermostat";
   }
 
   protected renderChart(snapshot: Snapshot, curve: Values, editable: boolean): TemplateResult {
@@ -887,7 +1009,6 @@ export abstract class CurveCardBase extends LitElement {
     };
     const warning = this._previewProblem === undefined ? this._preview?.warning : undefined;
     return html`<div class="chart">
-      <h3 class="chart-title">${t("chart.outdoor_title")}</h3>
       <vtherm-setpoint-curve-chart
         .model=${this.chartModel(curve)}
         .editable=${editable}
@@ -896,9 +1017,9 @@ export abstract class CurveCardBase extends LitElement {
         .language=${this.language}
         .storageKey=${this.target === CENTRAL ? "central" : "thermostat"}
         .describe=${(marker: ChartMarker) => describeShort(marker, (value) => this.format(value))}
+        .notes=${[t("chart.gap_help")]}
         @handle-change=${(event: CustomEvent<HandleChange>) => this._onHandle(event.detail)}
       ></vtherm-setpoint-curve-chart>
-      <p class="gap-help">${t("chart.gap_help")}</p>
       ${warning === undefined || warning === null ? nothing : alert("warning", warningText(warning, this.language))}
     </div>`;
   }
@@ -911,7 +1032,6 @@ export abstract class CurveCardBase extends LitElement {
     }
     const warning = this._previewProblem === undefined ? indoor.warning : null;
     return html`<div class="chart">
-      <h3 class="chart-title">${t("indoor.chart_label")}</h3>
       <vtherm-setpoint-curve-chart
         .model=${indoorChartModel(indoor, this.previewMarkers)}
         .stale=${this._previewProblem !== undefined}
@@ -920,9 +1040,9 @@ export abstract class CurveCardBase extends LitElement {
         .yTitle=${t("indoor.chart_y")}
         .describe=${(marker: ChartMarker) =>
           t("indoor.marker", { name: marker.name, e: this.format(marker.gap), factor: this.format(marker.offset) })}
+        .notes=${[t("indoor.gap_help"), t("indoor.help")]}
         storageKey="indoor"
       ></vtherm-setpoint-curve-chart>
-      <p class="gap-help">${t("indoor.gap_help")}</p>
       ${warning === null ? nothing : alert("warning", warningText(warning, this.language, true))}
     </div>`;
   }
@@ -974,18 +1094,18 @@ export abstract class CurveCardBase extends LitElement {
   }
 
   /**
-   * Les graphiques puis les réglages communs, sur deux colonnes : la courbe
-   * extérieure et l'arrondi à gauche, la correction intérieure à droite (une
-   * seule colonne sur un écran étroit).
+   * Les deux panneaux (courbe extérieure, correction intérieure), chacun avec
+   * son graphique au-dessus de ses réglages.
    */
   protected renderEditor(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
     const type = values["curve_type"];
     return html`
-      ${this.renderCharts(snapshot, values, editable && type !== "formula")} ${this.renderGeneralProblem()}
-      <div class="settings">
-        <div class="column">${this._renderOutdoorSettings(hass, snapshot, values, editable)}</div>
-        <div class="column">${this._renderIndoorSettings(hass, snapshot, values, editable)}</div>
-      </div>
+      ${this.renderGeneralProblem()}
+      ${this.renderPanels(snapshot, values, editable && type !== "formula", {
+        outdoor: this._renderOutdoorSettings(hass, snapshot, values, editable),
+        indoor: this._renderIndoorSettings(hass, snapshot, values, editable),
+        indoorSwitch: this._renderIndoorSwitch(values, editable),
+      })}
     `;
   }
 
@@ -993,7 +1113,6 @@ export abstract class CurveCardBase extends LitElement {
   private _renderOutdoorSettings(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
     const type = values["curve_type"];
     return html`
-      <h3>${t("section.curve")}</h3>
       ${selectField({
         hass,
         key: "curve_type",
@@ -1018,22 +1137,24 @@ export abstract class CurveCardBase extends LitElement {
     `;
   }
 
-  /** La correction intérieure : interrupteur, courbe du facteur et ses réglages. */
+  /** L'interrupteur de la correction intérieure (toujours visible dans son panneau). */
+  private _renderIndoorSwitch(values: Values, editable: boolean): TemplateResult {
+    return switchField({
+      key: "indoor_enabled",
+      label: t("field.indoor_enabled.label"),
+      helper: t("field.indoor_enabled.helper"),
+      disabled: !editable,
+      error: this.problemFor("indoor_enabled"),
+      checked: values["indoor_enabled"] === true,
+      onChange: (value) => this.propose({ indoor_enabled: value }),
+    });
+  }
+
+  /** Les réglages de la correction intérieure : courbe du facteur et ses réglages. */
   private _renderIndoorSettings(hass: Hass, snapshot: Snapshot, values: Values, editable: boolean): TemplateResult {
-    const enabled = values["indoor_enabled"] === true;
     const type = typeof values["indoor_curve_type"] === "string" ? values["indoor_curve_type"] : "line";
     return html`
-      <h3>${t("section.indoor")}</h3>
-      ${switchField({
-        key: "indoor_enabled",
-        label: t("field.indoor_enabled.label"),
-        helper: t("field.indoor_enabled.helper"),
-        disabled: !editable,
-        error: this.problemFor("indoor_enabled"),
-        checked: enabled,
-        onChange: (value) => this.propose({ indoor_enabled: value }),
-      })}
-      ${enabled
+      ${values["indoor_enabled"] === true
         ? html`
             ${"indoor_curve_type" in values
               ? selectField({
@@ -1058,7 +1179,6 @@ export abstract class CurveCardBase extends LitElement {
               this.renderNumber(hass, snapshot, values, field, t(NUMBER_LABELS[field] ?? "field.factor_min.label"), editable),
             )}
             ${type === "formula" ? nothing : this._renderStoredFormula(values, INDOOR_FORMULA)}
-            <p class="helper">${t("indoor.help")}</p>
           `
         : nothing}
     `;
