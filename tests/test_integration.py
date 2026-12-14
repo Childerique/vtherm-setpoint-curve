@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.vtherm_setpoint_curve.const import DOMAIN as SC_DOMAIN
-from custom_components.vtherm_setpoint_curve.const import STORAGE_KEY
+from custom_components.vtherm_setpoint_curve.const import STORAGE_KEY, STORAGE_VERSION
 from custom_components.vtherm_setpoint_curve.runtime import get_runtime
 from custom_components.vtherm_setpoint_curve.storage import SettingsStore
 
@@ -152,8 +152,8 @@ async def use_own_settings(hass, vtherm):
 
 
 #: Nombre d'entités : par VTherm, et pour les réglages centraux.
-PER_VTHERM = 15
-CENTRAL = 12
+PER_VTHERM = 17
+CENTRAL = 14
 
 
 async def central_line_curve(hass):
@@ -426,7 +426,14 @@ async def test_indoor_correction(hass: HomeAssistant, fake_temp_sensor, fake_ext
 
     await set_switch(hass, vtherm, "curve_indoor_correction", True)
     await apply_pending(hass)
-    # Pièce 1 °C au-dessus : facteur 1,5 → décalage 1,6 → 15,9 → 16,0.
+    # Pièce 1 °C au-dessus, facteur maximal 1 par défaut : facteur 1, rien ne change.
+    attributes = sensor_state(hass, vtherm).attributes
+    assert attributes["indoor_factor"] == 1.0 and attributes["indoor_gap"] == -1.0
+    assert attributes["indoor_curve_type"] == "line"
+    assert sent(vtherm) == 16.5
+    # Facteur maximal 1,5 : facteur 1,5 → décalage 1,6 → 15,9 → 16,0.
+    await set_number(hass, vtherm, "curve_indoor_factor_max", 1.5)
+    await apply_pending(hass)
     assert sensor_state(hass, vtherm).attributes["indoor_factor"] == 1.5
     assert sent(vtherm) == 16.0
     # Pièce 1 °C en dessous : facteur 0,5 → 0,53 → 16,97 → 17,0.
@@ -1301,6 +1308,101 @@ async def test_curve_type_and_formula_entities(hass: HomeAssistant, fake_temp_se
     await cleanup(hass, vtherm, plugin)
 
 
+async def test_indoor_curve_entities(hass: HomeAssistant, hass_ws_client, fake_temp_sensor, fake_ext_temp_sensor):
+    """Depuis la 0.8 : type de courbe et formule du facteur intérieur."""
+    vtherm, _ = await make_vtherm(hass, room=16.5)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await set_switch(hass, vtherm, "curve_indoor_correction", True)
+    await apply_pending(hass)
+    # Droite par défaut : écart intérieur 1 → facteur 0,5 → 1,58 × 0,5 = 0,79 → 16,71 → 16,5.
+    attrs = sensor_state(hass, vtherm).attributes
+    assert attrs["indoor_curve_type"] == "line" and attrs["indoor_gap"] == 1.0 and attrs["indoor_factor"] == 0.5
+
+    select = central_entity_id(hass, "select", "curve_indoor_type")
+    text = central_entity_id(hass, "text", "curve_indoor_formula")
+    assert hass.states.get(select).state == "line" and hass.states.get(text).state == "1 - 0.5 * x"
+    # L'entité « formule du facteur » refuse une formule fausse, avec la position.
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call("text", "set_value", {"entity_id": text, "value": "1 - 0,5 * x"}, blocking=True)
+    assert err.value.translation_key == "curve_formula_decimal_comma"
+    await hass.services.async_call("text", "set_value", {"entity_id": text, "value": "0.25"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "formula"}, blocking=True)
+    await apply_pending(hass)
+    attrs = sensor_state(hass, vtherm).attributes
+    assert attrs["indoor_curve_type"] == "formula" and attrs["indoor_factor"] == 0.25
+    # Courbe en S : la droite adoucie (0,5 au milieu, ici à l'écart 1).
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "logistic"}, blocking=True)
+    await apply_pending(hass)
+    assert sensor_state(hass, vtherm).attributes["indoor_factor"] == 0.5
+
+    # Formule qui ne se calcule pas pour l'écart du moment : courbe invalide, et
+    # le capteur dit que c'est celle du facteur.
+    await hass.services.async_call("text", "set_value", {"entity_id": text, "value": "1 / (x - 1)"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "formula"}, blocking=True)
+    await apply_pending(hass)
+    attrs = sensor_state(hass, vtherm).attributes
+    assert attrs["status"] == "invalid_curve" and attrs["curve_error_source"] == "indoor"
+    assert attrs["curve_error"] == "formula_division_by_zero"
+    assert sent(vtherm) == 17.5
+
+    # Le tableau de bord : courbe du facteur calculée par le plugin, repère avec
+    # l'écart intérieur.
+    client = await hass_ws_client(hass)
+    preview = (
+        await ws(client, type="vtherm_setpoint_curve/preview", target="central", changes={"indoor_curve_type": "line", "indoor_gain": 0.5})
+    )["result"]
+    assert preview["error"] is None
+    indoor = preview["indoor"]
+    assert indoor["curve_type"] == "line" and indoor["factor_min"] == 0.0 and indoor["factor_max"] == 1.0
+    assert indoor["range"][0] <= -4 and indoor["range"][1] >= 4 and len(indoor["points"]) == 161
+    points = dict((x, y) for x, y in indoor["points"])
+    assert points[0.0] == 1.0 and points[1.0] == 0.5 and points[2.0] == 0.0
+    (marker,) = preview["markers"]
+    assert marker["indoor_gap"] == 1.0 and marker["factor"] == 0.5 and marker["outdoor"] == 8.0
+    # Une formule du facteur fausse est refusée dans l'aperçu (champ indoor_formula).
+    preview = (await ws(client, type="vtherm_setpoint_curve/preview", target="central", changes={"indoor_formula": "1 -"}))["result"]
+    assert preview["error"]["code"] == "curve_formula_unexpected_end" and preview["error"]["field"] == "indoor_formula"
+    # Formule qui ne se calcule pas partout : avertissement, comme la courbe extérieure.
+    preview = (await ws(client, type="vtherm_setpoint_curve/preview", target="central", changes={"indoor_formula": "sqrt(x)"}))["result"]
+    assert preview["error"] is None and preview["indoor"]["warning"]["code"] == "math_domain"
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_indoor_settings_saved(hass: HomeAssistant, hass_storage, fake_temp_sensor, fake_ext_temp_sensor):
+    """Les réglages du facteur sont enregistrés ; un fichier d'avant la 0.8 garde sa droite."""
+    vtherm, vt_entry = await make_vtherm(hass)
+    hass_storage[STORAGE_KEY] = {
+        "version": STORAGE_VERSION,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {"central": {"indoor_enabled": True, "factor_max": 1.5}, "thermostats": {}},
+    }
+    plugin = await add_plugin(hass)
+    central = get_runtime(hass).central.settings
+    # Rien sur la courbe du facteur dans le fichier : la droite, comme avant ;
+    # le facteur maximal enregistré (1,5) est gardé.
+    assert (central.indoor_curve_type, central.indoor_formula, central.factor_max) == ("line", "1 - 0.5 * x", 1.5)
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": central_entity_id(hass, "select", "curve_indoor_type"), "option": "logistic"}, blocking=True
+    )
+    await hass.config_entries.async_reload(plugin.entry_id)
+    await hass.async_block_till_done()
+    assert get_runtime(hass).central.settings.indoor_curve_type == "logistic"
+    del vt_entry
+    await cleanup(hass, vtherm, plugin)
+
+
+def test_uid_from_unique_id_prefers_the_longest_key():
+    """« curve_indoor_type » ne doit pas être lu comme la clé « …_type » d'un autre réglage."""
+    from custom_components.vtherm_setpoint_curve.entity_sync import uid_from_unique_id  # noqa: PLC0415
+
+    assert uid_from_unique_id("abc_curve_indoor_type") == "abc"
+    assert uid_from_unique_id("abc_curve_type") == "abc"
+    assert uid_from_unique_id("central_curve_indoor_formula") == "central"
+    assert uid_from_unique_id("abc_curve_formula") == "abc"
+
+
 async def test_formula_written_with_ecart_in_0_6_0(hass: HomeAssistant, hass_storage, fake_temp_sensor, fake_ext_temp_sensor):
     """Une formule de la 0.6.0 avec « ecart » est réécrite avec x, et continue de marcher."""
     vtherm, _ = await make_vtherm(hass)
@@ -1730,7 +1832,7 @@ async def test_fahrenheit_end_to_end(hass: HomeAssistant, hass_ws_client, fake_t
     assert _number_state(hass, "curve_rounding_hysteresis").state == "0.18"
     gain = _number_state(hass, "curve_indoor_gain")
     assert gain.state == "0.2778" and gain.attributes["unit_of_measurement"] == "/°F"
-    assert _number_state(hass, "curve_indoor_factor_max").state == "1.5"  # sans unité : inchangé
+    assert _number_state(hass, "curve_indoor_factor_max").state == "1.0"  # sans unité : inchangé
 
     # Saisie en °F, enregistrement en °C.
     await set_number(hass, vtherm, "curve_offset_1", 2.7)

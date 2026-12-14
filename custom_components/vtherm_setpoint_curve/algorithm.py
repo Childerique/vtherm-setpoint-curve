@@ -9,7 +9,8 @@ Les étapes, dans l'ordre :
 2. Décalage de la courbe : la courbe choisie (droite, logistique ou formule)
    appliquée à l'écart (curve.py).
 3. Correction intérieure (si activée) : le décalage est multiplié par un
-   facteur qui dépend de l'écart entre la pièce et la consigne.
+   facteur qui dépend de l'écart entre la pièce et la consigne (droite, courbe
+   en S ou formule, voir curve.py).
 4. Valeur brute : la valeur demandée par VT, moins le décalage en chauffage,
    plus le décalage en clim.
 5. Bornes : on ne descend jamais sous la consigne minimale du VTherm (chauffage)
@@ -42,7 +43,9 @@ from .const import (
     DEFAULT_GAP_1,
     DEFAULT_GAP_2,
     DEFAULT_HYSTERESIS,
+    DEFAULT_INDOOR_CURVE_TYPE,
     DEFAULT_INDOOR_ENABLED,
+    DEFAULT_INDOOR_FORMULA,
     DEFAULT_INDOOR_GAIN,
     DEFAULT_MAX_OFFSET,
     DEFAULT_OFFSET_1,
@@ -56,6 +59,9 @@ from .curve import (
     CURVE_UNKNOWN_TYPE,
     CurveError,
     FormulaCurve,
+    IndoorFormulaCurve,
+    IndoorLineCurve,
+    IndoorLogisticCurve,
     LineCurve,
     LogisticCurve,
 )
@@ -99,9 +105,11 @@ class Settings:
     formula: str = DEFAULT_FORMULA  # la formule (type "formula"), voir formula.py
     hysteresis: float = DEFAULT_HYSTERESIS  # hystérésis d'arrondi (°C)
     indoor_enabled: bool = DEFAULT_INDOOR_ENABLED  # interrupteur « Correction intérieure »
+    indoor_curve_type: str = DEFAULT_INDOOR_CURVE_TYPE  # courbe du facteur : "line", "logistic" ou "formula"
     indoor_gain: float = DEFAULT_INDOOR_GAIN  # gain de la correction (par °C)
     factor_min: float = DEFAULT_FACTOR_MIN  # facteur minimal de la correction
     factor_max: float = DEFAULT_FACTOR_MAX  # facteur maximal de la correction
+    indoor_formula: str = DEFAULT_INDOOR_FORMULA  # formule du facteur (type "formula")
 
     def with_central(self, central: Settings) -> Settings:
         """Les réglages centraux, avec les deux interrupteurs propres à ce thermostat."""
@@ -117,8 +125,24 @@ class Settings:
             return FormulaCurve.from_text(self.formula, self.max_offset)
         raise CurveError(CURVE_UNKNOWN_TYPE)
 
+    def indoor_curve(self) -> Curve:
+        """Construit la courbe du facteur intérieur (écart intérieur en °C → facteur).
+
+        Lève CurveError (indoor=True) si la formule est mal écrite.
+        """
+        if self.indoor_curve_type == CURVE_LOGISTIC:
+            return IndoorLogisticCurve(self.indoor_gain, self.factor_min, self.factor_max)
+        if self.indoor_curve_type == CURVE_FORMULA:
+            return IndoorFormulaCurve.from_text(self.indoor_formula, self.factor_min, self.factor_max)
+        if self.indoor_curve_type == CURVE_LINE:
+            return IndoorLineCurve(self.indoor_gain, self.factor_min, self.factor_max)
+        raise CurveError(CURVE_UNKNOWN_TYPE, indoor=True)
+
     def curve_error(self) -> CurveError | None:
         """L'erreur de la courbe (voir curve.py), ou None si elle est valide.
+
+        La courbe du facteur intérieur n'est vérifiée que si la correction
+        intérieure est activée (sinon elle ne sert pas).
 
         Pour une formule, seule l'écriture est vérifiée ici : une formule bien
         écrite peut encore échouer pour certains écarts (1 / x pour un écart
@@ -126,6 +150,8 @@ class Settings:
         """
         try:
             self.curve()
+            if self.indoor_enabled:
+                self.indoor_curve()
         except CurveError as err:
             return err
         return None
@@ -347,26 +373,36 @@ def gap_for(mode: str, setpoint: float, outdoor: float) -> float:
     return setpoint - outdoor if mode == HEAT else outdoor - setpoint
 
 
+def indoor_gap_for(mode: str, setpoint: float, indoor: float) -> float:
+    """Écart intérieur e : consigne − pièce en chauffage, pièce − consigne en clim.
+
+    e > 0 : la pièce n'a pas encore atteint la consigne.
+    """
+    return setpoint - indoor if mode == HEAT else indoor - setpoint
+
+
 def indoor_factor(settings: Settings, mode: str, setpoint: float, indoor: float | None, scale: float = 1.0) -> float:
     """Facteur de la correction intérieure (1 = pas de correction).
 
-    e = consigne − pièce en chauffage, pièce − consigne en clim.
+    e = l'écart intérieur (voir indoor_gap_for).
     - e > 0 : la pièce n'a pas encore atteint la consigne → facteur < 1, on
       décale moins pour laisser le climatiseur travailler ;
-    - e < 0 : la pièce a dépassé la consigne → facteur > 1, on décale plus.
-    facteur = 1 − gain × e, limité entre le facteur minimal et le facteur maximal.
+    - e < 0 : la pièce a dépassé la consigne → facteur > 1 (si le facteur
+      maximal le permet), on décale plus.
+    Le facteur vient de la courbe choisie (droite 1 − gain × e, courbe en S ou
+    formule, voir curve.py), limité entre le facteur minimal et le maximal.
 
-    Exemple (gain 0,5, consigne 20, chauffage) : pièce à 21 → 1,5 ; à 20 → 1 ;
-    à 19 → 0,5 ; à 18 → 0 (avec un facteur minimal de 0).
+    Exemple (droite, gain 0,5, bornes 0 et 1, consigne 20, chauffage) : pièce à
+    21 → 1 ; à 20 → 1 ; à 19 → 0,5 ; à 18 → 0.
 
-    Le gain est réglé par °C : avec Home Assistant en °F (scale = 1,8), l'écart
-    e est d'abord ramené en °C.
+    Le gain (et la formule) sont réglés en °C : avec Home Assistant en °F
+    (scale = 1,8), l'écart e est d'abord ramené en °C.
+
+    Lève CurveError (indoor=True) si la formule ne peut pas être calculée.
     """
     if not settings.indoor_enabled or indoor is None:
         return 1.0
-    error = (setpoint - indoor if mode == HEAT else indoor - setpoint) / scale
-    factor = 1.0 - settings.indoor_gain * error
-    return max(settings.factor_min, min(settings.factor_max, factor))
+    return settings.indoor_curve()(indoor_gap_for(mode, setpoint, indoor) / scale)
 
 
 def compute(settings: Settings, inputs: Inputs, previous: float | None = None) -> Result:

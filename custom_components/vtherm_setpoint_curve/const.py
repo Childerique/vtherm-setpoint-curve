@@ -157,12 +157,19 @@ DEFAULT_MAX_OFFSET = 2.0
 #: algorithm.pick_with_hysteresis). 0 = pas d'hystérésis (arrondi simple).
 DEFAULT_HYSTERESIS = 0.1
 # Correction par la température intérieure : désactivée par défaut, pour tester
-# d'abord la courbe seule. Les trois valeurs ci-dessous servent quand on
-# l'active.
+# d'abord la courbe seule. Les valeurs ci-dessous servent quand on l'active.
 DEFAULT_INDOOR_ENABLED = False
+#: Courbe du facteur intérieur (depuis la 0.8) : la droite 1 − gain × écart
+#: intérieur, comme avant la 0.8 (voir curve.py, fin du fichier).
+DEFAULT_INDOOR_CURVE_TYPE = "line"
 DEFAULT_INDOOR_GAIN = 0.5
 DEFAULT_FACTOR_MIN = 0.0
-DEFAULT_FACTOR_MAX = 1.5
+#: Depuis la 0.8 : 1 (au lieu de 1,5). Le facteur ne fait alors que diminuer le
+#: décalage quand la pièce n'a pas atteint la consigne.
+DEFAULT_FACTOR_MAX = 1.0
+#: Une formule de départ pour le facteur : la droite par défaut
+#: (x : l'écart intérieur en °C).
+DEFAULT_INDOOR_FORMULA = "1 - 0.5 * x"
 
 # ---------------------------------------------------------------------------
 # Description des entités, une par paramètre et par thermostat
@@ -244,12 +251,18 @@ CURVE_TYPE_OPTIONS: tuple[str, ...] = ("logistic", "line", "formula")
 
 SELECT_PARAMS: tuple[SelectParam, ...] = (
     SelectParam("curve_type", "curve_type", "mdi:chart-line", CURVE_TYPE_OPTIONS),
+    # Depuis la 0.8 : la courbe du facteur intérieur (mêmes types).
+    SelectParam("curve_indoor_type", "indoor_curve_type", "mdi:home-analytics", CURVE_TYPE_OPTIONS),
 )
 
 TEXT_PARAMS: tuple[TextParam, ...] = (
     # 255 caractères : la limite des entités « texte » de HA (et de formula.py).
     TextParam("curve_formula", "formula", "mdi:function-variant", 255),
+    TextParam("curve_indoor_formula", "indoor_formula", "mdi:home-percent", 255),
 )
+
+#: Les réglages qui sont des formules, et le type de courbe qui les utilise.
+FORMULA_FIELDS: dict[str, str] = {"formula": "curve_type", "indoor_formula": "indoor_curve_type"}
 
 #: Les réglages propres à un thermostat : ils ne sont jamais repris des
 #: réglages centraux. Tous les autres le sont quand le thermostat suit les
@@ -308,6 +321,12 @@ ATTR_CURVE_ERROR = "curve_error"
 ATTR_CURVE_ERROR_POSITION = "curve_error_position"  # position de l'erreur dans la formule
 ATTR_CURVE_TYPE = "curve_type"
 ATTR_USE_CENTRAL = "use_central"
+#: Depuis la 0.8 : écart intérieur (consigne − pièce en chauffage), type de la
+#: courbe du facteur (si la correction intérieure est activée), et courbe en
+#: cause quand une courbe ne peut pas être calculée (« outdoor » ou « indoor »).
+ATTR_INDOOR_GAP = "indoor_gap"
+ATTR_INDOOR_CURVE_TYPE = "indoor_curve_type"
+ATTR_CURVE_ERROR_SOURCE = "curve_error_source"
 
 #: Valeurs possibles de l'attribut « source de la température extérieure »
 #: quand ce n'est pas un identifiant d'entité.

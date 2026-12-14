@@ -78,6 +78,14 @@
           "line": "Line",
           "formula": "Formula"
         }
+      },
+      "curve_indoor_type": {
+        "name": "Curve indoor correction: type",
+        "state": {
+          "logistic": "S curve",
+          "line": "Line",
+          "formula": "Formula"
+        }
       }
     },
     "switch": {
@@ -94,6 +102,9 @@
     "text": {
       "curve_formula": {
         "name": "Curve formula"
+      },
+      "curve_indoor_formula": {
+        "name": "Curve indoor correction: formula"
       }
     },
     "sensor": {
@@ -171,6 +182,17 @@
           "sent_per_device": {
             "name": "Value received by each air conditioner"
           },
+          "indoor_gap": {
+            "name": "Indoor gap"
+          },
+          "indoor_curve_type": {
+            "name": "Indoor factor curve",
+            "state": {
+              "logistic": "S curve",
+              "line": "Line",
+              "formula": "Formula"
+            }
+          },
           "outdoor_source": {
             "name": "Outdoor temperature source",
             "state": {
@@ -211,6 +233,13 @@
               "formula_math_domain": "Formula: impossible calculation",
               "formula_overflow": "Formula: number too large",
               "formula_not_finite": "Formula: result is not a number"
+            }
+          },
+          "curve_error_source": {
+            "name": "Curve in error",
+            "state": {
+              "outdoor": "Outdoor curve",
+              "indoor": "Indoor factor"
             }
           }
         }

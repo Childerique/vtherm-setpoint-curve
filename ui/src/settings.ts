@@ -23,9 +23,11 @@ export const SHARED_FIELDS = [
   "formula",
   "hysteresis",
   "indoor_enabled",
+  "indoor_curve_type",
   "indoor_gain",
   "factor_min",
   "factor_max",
+  "indoor_formula",
 ] as const;
 
 /** Les réglages qui n'existent que pour un thermostat. */
@@ -152,11 +154,12 @@ function formulaText(code: string, values: Record<string, string | number>): str
 }
 
 /** Le texte de l'avertissement d'une formule qui ne se calcule pas pour certains écarts. */
-export function warningText(warning: FormulaWarning, language: string): string {
-  return t("warning.formula", {
-    gap: formatNumber(warning.gap, language),
-    reason: t(keyOr(`error.formula.${warning.code}`, "error.formula.unknown")),
-  });
+export function warningText(warning: FormulaWarning, language: string, indoor = false): string {
+  const reason = formulaText(warning.code, { position: warning.position ?? "?", text: warning.text ?? "" });
+  if (warning.gap === null) {
+    return t("warning.formula_invalid", { reason });
+  }
+  return t(indoor ? "warning.indoor_formula" : "warning.formula", { gap: formatNumber(warning.gap, language), reason });
 }
 
 /** Le texte d'une commande refusée par Home Assistant (plugin déchargé, droits...). */

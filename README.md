@@ -1,4 +1,4 @@
-# VTherm Setpoint Curve (version 0.7.0)
+# VTherm Setpoint Curve (version 0.8.0)
 
 Plugin pour **Versatile Thermostat** (VT 12 ou plus récent), pour les VTherm de type `over_climate`
 (climatiseurs, pompes à chaleur air-air). Il décale la consigne envoyée au climatiseur selon l'écart
@@ -85,8 +85,10 @@ Les réglages de courbe (centraux ou propres à un thermostat) :
 | Courbe décalage maximal | 2 °C | Le décalage reste entre 0 et cette valeur. |
 | Courbe hystérésis d'arrondi | 0,1 °C | Évite d'envoyer trop souvent des changements de consigne au climatiseur (voir plus bas). **0 = pas d'hystérésis** (arrondi simple). |
 | Courbe correction intérieure | éteint | Module le décalage selon la température de la pièce. |
-| … correction intérieure : gain | 0,5 /°C | Sensibilité de la correction. |
-| … facteur min / facteur max | 0 / 1,5 | Limites du facteur de correction. |
+| … correction intérieure : type | Droite | Courbe du facteur : droite, courbe en S ou formule (voir plus bas). |
+| … correction intérieure : gain | 0,5 /°C | Sensibilité de la correction (droite et courbe en S). |
+| … facteur min / facteur max | 0 / 1 | Limites du facteur de correction (1,5 avant la 0.8 : un réglage déjà enregistré est gardé). |
+| … correction intérieure : formule | `1 - 0.5 * x` | Ta formule du facteur (type « formule »), x = écart intérieur en °C. |
 
 Rubrique **Diagnostic** de chaque VTherm : **Courbe consigne calculée** (voir plus bas).
 
@@ -116,7 +118,8 @@ clim. Le résultat est le **décalage**, toujours gardé entre 0 et le décalage
 ### Écrire une formule
 
 - **Variable** : `x`, l'écart en °C. **Constantes** : `pi`, `e`. Une formule s'écrit toujours en °C
-  (x en °C, résultat : un décalage en °C), même si Home Assistant est en °F : le plugin convertit.
+  (x en °C, résultat : un décalage en °C), même si Home Assistant est en °F : le plugin convertit. En
+  °F, le tableau de bord le rappelle sous chaque formule.
 - **Opérations** : `+ - * /`, `^` (puissance ; `**` marche aussi), parenthèses. Priorités habituelles :
   `-2^2` vaut −4, `2^3^2` vaut 2^9.
 - **Comparaisons** : `< <= > >= == !=` valent 1 (vrai) ou 0 (faux).
@@ -161,27 +164,44 @@ plugin lui-même : elle ne peut rien faire d'autre qu'un calcul.
 ## Le tableau de bord VTherm
 
 Si le tableau de bord VTherm est installé, le plugin y ajoute :
-- **Configuration générale → Courbe de consigne** : les réglages centraux, avec le graphique, et un
-  tableau du calcul de chaque thermostat qui les suit (écart, décalage de la courbe, facteur
-  intérieur, décalage final, valeur avant arrondi, valeur arrondie envoyée).
-- **Menu de chaque VTherm over_climate → Courbe de consigne** : le calcul complet du moment
-  (consigne, extérieur, écart, décalage de la courbe × facteur intérieur, valeur avant arrondi,
-  valeur arrondie envoyée), les deux interrupteurs du thermostat, puis le résumé des réglages
-  centraux ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
+- **Configuration générale → Courbe de consigne** : les réglages centraux. En tête, un **tableau
+  résumé** de chaque thermostat qui les suit ; puis deux panneaux côte à côte (l'un sous l'autre sur
+  un écran étroit) : la **courbe extérieure** et la **correction intérieure**, chacun avec son
+  graphique au-dessus de ses réglages. Le **bouton ↔ dans le coin en haut à droite du graphique**
+  agrandit le panneau sur toute la largeur (→← pour revenir à la demi-largeur). L'interrupteur de la
+  correction intérieure est à droite de son titre. La **flèche de
+  « Réglages »** les affiche ou les masque (vers le bas : affichés ; vers la droite : masqués) ; le
+  navigateur retient ces choix. Les explications des
+  graphiques sont repliées sous « Lire le graphique ».
+- **Menu de chaque VTherm over_climate → Courbe de consigne** : l'état du dernier calcul et le
+  tableau résumé du thermostat, ses deux interrupteurs, puis les graphiques et le résumé des réglages
+  centraux, ou ses propres réglages. Le menu indique « Central », « Désactivé » ou une coche.
 - **Vue d'ensemble de chaque VTherm over_climate** : un widget avec la valeur envoyée et la courbe en
   petit.
 
-Le graphique montre le décalage selon l'écart, les deux points (que l'on peut **déplacer à la souris,
-au doigt ou avec les flèches du clavier**), la position actuelle de chaque thermostat concerné (une
-couleur chacun) et le décalage maximal. Sous le graphique, chaque thermostat est décrit avec son
-calcul jusqu'à la **valeur arrondie envoyée** au climatiseur. Quand la correction intérieure change le
-décalage d'un thermostat, sa courbe réelle est dessinée **en pointillé** (la courbe multipliée par
-son facteur, avec la température actuelle de sa pièce). La **légende est cliquable** : elle affiche
-ou masque chaque élément, et le navigateur retient ce choix.
+Le **tableau résumé** donne, pour chaque thermostat : les températures (demandée, pièce,
+extérieur), le calcul (écart, décalage de la courbe, et avec la correction intérieure l'écart
+intérieur et le facteur, puis le décalage final) et la consigne envoyée (avant arrondi, envoyée ; une
+étoile si elle est gardée par l'hystérésis). Les décalages sont signés : − retiré de la consigne en
+chauffage, + ajouté en climatisation. Tout est calculé avec les réglages affichés, avant même de les
+enregistrer.
 
-Quand la correction intérieure est allumée, l'écran l'explique avec les chiffres de chaque
-thermostat (écart intérieur, facteur, décalage final) et un graphique du facteur selon l'écart
-intérieur.
+Le **premier graphique** montre le décalage selon l'écart extérieur, **vers le bas, en négatif** : il
+est retiré de la consigne en chauffage (en climatisation, il est ajouté). On y voit les deux points
+(que l'on peut **déplacer à la souris, au doigt ou avec les flèches du clavier**), la position
+actuelle de chaque thermostat concerné (une couleur chacun) et le décalage maximal. Sous le
+graphique, une ligne courte par thermostat : « Salon : écart 8,3 °C → décalage 0,78 °C ». Quand la
+correction intérieure est allumée, la courbe réelle de chaque thermostat est dessinée **en pointillé**
+(la courbe multipliée par son facteur, avec la température actuelle de sa pièce) ; des courbes qui se
+superposent alternent leurs couleurs, aucune ne disparaît sous une autre. Les noms des thermostats
+ne se chevauchent pas, même quand leurs points sont au même endroit.
+
+Le **second graphique**, dans le panneau de la correction intérieure (quand elle est allumée), montre le facteur selon
+l'écart intérieur, calculé par le plugin pour le type de courbe choisi, avec le point de chaque
+thermostat.
+
+La **légende est cliquable** : elle affiche ou masque chaque élément, et le navigateur retient ce
+choix.
 
 Chaque modification est vérifiée et dessinée tout de suite, sans rien enregistrer ;
 le bouton **Enregistrer** enregistre tout d'un coup, **Annuler les modifications** revient en arrière.
@@ -191,8 +211,15 @@ Seuls les administrateurs de Home Assistant peuvent modifier.
 
 1. **Écart** : consigne − extérieur en chauffage, extérieur − consigne en clim.
 2. **Décalage de la courbe** : selon le type choisi (voir plus haut).
-3. **Correction intérieure** (si activée) : le décalage est multiplié par
-   `1 − gain × (consigne − pièce)`, limité entre le facteur min et le facteur max (sens inversé en clim).
+3. **Correction intérieure** (si activée) : le décalage est multiplié par un facteur qui dépend de
+   l'écart intérieur e = consigne − pièce (pièce − consigne en clim), limité entre le facteur min et
+   le facteur max. Trois courbes au choix :
+   - **droite** (par défaut) : `1 − gain × e` ;
+   - **courbe en S** : la même droite adoucie. Elle a la même pente au milieu et passe au milieu des
+     bornes au même écart, sans angle aux bornes. Avec gain 0,5 et bornes 0 et 1 : environ 0,88 pour
+     e = 0, 0,5 pour e = 1, 0,12 pour e = 2 ;
+   - **formule** : ta formule, avec x = e en °C (même syntaxe que la formule de la courbe, voir plus
+     haut ; elle s'écrit aussi en °C quand Home Assistant est en °F).
 4. **Valeur brute** : la valeur demandée par VT, moins le décalage en chauffage, plus en clim.
 5. **Bornes** : jamais sous la consigne minimale du VTherm en chauffage, ni au-dessus de sa maximale
    en clim.
@@ -259,10 +286,12 @@ Sans aucune température extérieure, le plugin ne modifie rien et écrit un ave
 - le type de courbe et si le thermostat suit les réglages centraux ;
 - la consigne du VTherm et la valeur demandée par VT ;
 - la température extérieure et sa provenance, la température intérieure ;
-- l'écart, le décalage de la courbe, le facteur intérieur et le décalage final ;
+- l'écart, le décalage de la courbe, l'écart intérieur, le type de courbe du facteur, le facteur
+  intérieur et le décalage final ;
 - la valeur avant arrondi, le pas du climatiseur (et d'où il vient) et le pas de régulation de VT ;
 - si la valeur est gardée par l'hystérésis ;
-- pour une courbe invalide : la raison (et, pour une formule, la position de l'erreur).
+- pour une courbe invalide : la raison, la courbe en cause (extérieure ou facteur intérieur) et,
+  pour une formule, la position de l'erreur.
 
 ## Journal
 

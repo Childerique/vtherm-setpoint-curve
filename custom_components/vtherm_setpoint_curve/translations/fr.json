@@ -78,6 +78,14 @@
           "line": "Droite",
           "formula": "Formule"
         }
+      },
+      "curve_indoor_type": {
+        "name": "Courbe correction intérieure : type",
+        "state": {
+          "logistic": "Courbe en S",
+          "line": "Droite",
+          "formula": "Formule"
+        }
       }
     },
     "switch": {
@@ -94,6 +102,9 @@
     "text": {
       "curve_formula": {
         "name": "Courbe formule"
+      },
+      "curve_indoor_formula": {
+        "name": "Courbe correction intérieure : formule"
       }
     },
     "sensor": {
@@ -171,6 +182,17 @@
           "sent_per_device": {
             "name": "Valeur reçue par chaque climatiseur"
           },
+          "indoor_gap": {
+            "name": "Écart intérieur"
+          },
+          "indoor_curve_type": {
+            "name": "Courbe du facteur intérieur",
+            "state": {
+              "logistic": "Courbe en S",
+              "line": "Droite",
+              "formula": "Formule"
+            }
+          },
           "outdoor_source": {
             "name": "Source de la température extérieure",
             "state": {
@@ -211,6 +233,13 @@
               "formula_math_domain": "Formule : calcul impossible",
               "formula_overflow": "Formule : nombre trop grand",
               "formula_not_finite": "Formule : résultat non numérique"
+            }
+          },
+          "curve_error_source": {
+            "name": "Courbe en erreur",
+            "state": {
+              "outdoor": "Courbe extérieure",
+              "indoor": "Facteur intérieur"
             }
           }
         }

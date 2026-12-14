@@ -4,11 +4,12 @@
  * - <vtherm-setpoint-curve-central> : la rubrique « Courbe de consigne » de la
  *   configuration générale. Elle modifie les réglages centraux, suivis par
  *   tous les thermostats qui ont « Utiliser les réglages centraux » allumé.
+ *   En tête, un tableau résume le calcul de chacun de ces thermostats.
  *
  * - <vtherm-setpoint-curve-config> : la rubrique « Courbe de consigne » du menu
- *   d'un thermostat. Elle montre ce qu'il se passe en ce moment, les deux
- *   interrupteurs du thermostat, puis soit un résumé des réglages centraux
- *   qu'il suit, soit ses propres réglages.
+ *   d'un thermostat. Elle montre l'état du dernier calcul et le tableau résumé
+ *   du thermostat, ses deux interrupteurs, puis soit les graphiques et un
+ *   résumé des réglages centraux qu'il suit, soit ses propres réglages.
  *
  * Tout le fonctionnement commun (lecture, brouillon, graphique, boutons) est
  * dans editor.ts.
@@ -41,6 +42,7 @@ export class CentralCurveCard extends CurveCardBase {
   }
 
   protected override renderContent(hass: Hass, snapshot: Snapshot, saved: Values): TemplateResult {
+    const values = this.edited(snapshot, saved);
     const followers = Object.values(snapshot.thermostats)
       .filter((thermostat) => thermostat.settings.use_central)
       .map((thermostat) => thermostat.name);
@@ -51,8 +53,8 @@ export class CentralCurveCard extends CurveCardBase {
           ? t("central.no_followers")
           : t("central.followers", { count: followers.length, names: followers.join(", ") })}
       </p>
-      ${this.renderEditor(hass, snapshot, this.edited(snapshot, saved), this.canEdit)}
-      ${this.renderMarkersTable(t("table.title"), this.previewMarkers)}
+      ${this.renderSummaryTable(t("table.title"), this.previewMarkers, values["indoor_enabled"] === true)}
+      ${this.renderEditor(hass, snapshot, values, this.canEdit)}
     `;
   }
 }
@@ -106,8 +108,11 @@ export class ThermostatCurveCard extends CurveCardBase {
     const values = this.edited(snapshot, saved);
     const editable = this.canEdit;
     const central = followsCentral(saved, this.changes);
+    // Le résumé suit les réglages affichés : les centraux si le thermostat les suit.
+    const shown: Values = central ? snapshot.central : values;
     return html`
       ${this.renderNow(snapshot, this.thermostatId)}
+      ${this.renderSummaryTable(t("table.title_thermostat"), this.previewMarkers, shown["indoor_enabled"] === true)}
       ${switchField({
         key: "enabled",
         label: t("field.enabled.label"),
@@ -134,7 +139,7 @@ export class ThermostatCurveCard extends CurveCardBase {
   private _renderInherited(snapshot: Snapshot): TemplateResult {
     const lines = summaryOf(snapshot.central, (value) => this.format(value));
     return html`
-      ${this.renderChart(snapshot, snapshot.central, false)} ${this.renderGeneralProblem()}
+      ${this.renderGeneralProblem()} ${this.renderPanels(snapshot, snapshot.central, false)}
       <p class="intro">${t("central.inherited")}</p>
       <ul class="summary">
         ${lines.map((line) => html`<li>${line}</li>`)}

@@ -22,10 +22,11 @@ from collections.abc import Mapping
 from dataclasses import asdict, replace
 from typing import Any
 
-from .algorithm import COOL, HEAT, Settings, compute, gap_for
+from .algorithm import COOL, HEAT, Settings, compute, gap_for, indoor_gap_for
 from .changes import ChangeError, apply_changes, curve_change_error
 from .const import (
     ATTR_HVAC_MODE,
+    ATTR_INDOOR,
     ATTR_OUTDOOR,
     ATTR_VTHERM_SETPOINT,
     NUMBER_PARAMS,
@@ -104,7 +105,8 @@ class DashboardMixin:
           décalage final, valeur arrondie envoyée (voir _preview_marker) ;
         - error : la modification serait refusée (et pourquoi) ;
         - warning : la formule ne se calcule pas pour certains écarts ;
-        - formula : la formule qui serait enregistrée.
+        - formula : la formule qui serait enregistrée ;
+        - indoor : la courbe du facteur intérieur (voir _indoor_preview).
 
         Les modifications reçues et tout ce qui est renvoyé sont dans l'unité
         de Home Assistant ; la courbe, elle, est calculée en °C (voir units.py).
@@ -157,6 +159,8 @@ class DashboardMixin:
                 if warning is None and err.formula_error is not None:
                     warning = {**err.formula_error.as_dict(), "gap": round(gap * scale, 2)}
 
+        # Les écarts intérieurs du moment, ramenés en °C comme la courbe du facteur.
+        indoor_gaps = [e / scale for e in (self._current_indoor_gap(tr) for tr in concerned) if e is not None]
         markers = []
         for tr in concerned:
             if not isinstance(tr, ThermostatRuntime):
@@ -183,7 +187,70 @@ class DashboardMixin:
             "markers": markers,
             "error": None,
             "warning": warning,
+            "indoor": self._indoor_preview(settings, indoor_gaps, scale),
         }
+
+    def _current_indoor_gap(self, thermostat_runtime: Any) -> float | None:
+        """L'écart intérieur du moment d'un thermostat (d'après son dernier calcul)."""
+        if not isinstance(thermostat_runtime, ThermostatRuntime):
+            return None
+        details = thermostat_runtime.diagnostic.details
+        mode = details.get(ATTR_HVAC_MODE)
+        setpoint = as_number(details.get(ATTR_VTHERM_SETPOINT))
+        indoor = as_number(details.get(ATTR_INDOOR))
+        if mode not in (HEAT, COOL) or setpoint is None or indoor is None:
+            return None
+        return indoor_gap_for(mode, setpoint, indoor)
+
+    def _indoor_preview(self, settings: Settings, indoor_gaps: list[float], scale: float) -> dict[str, Any]:
+        """La courbe du facteur intérieur, pour son graphique.
+
+        indoor_gaps : les écarts intérieurs du moment des thermostats concernés
+        (en °C), pour que la plage affichée les contienne.
+
+        Renvoie points ([écart intérieur, facteur], facteur None là où une
+        formule ne peut pas être calculée), range (la plage des écarts), les
+        bornes du facteur, le type de courbe, la formule qui serait enregistrée
+        et warning (la formule ne se calcule pas pour certains écarts). Les
+        écarts sont dans l'unité de Home Assistant ; la courbe est calculée en
+        °C. Une formule mal écrite (correction éteinte : elle n'est pas
+        vérifiée) donne une courbe vide et l'erreur dans warning.
+        """
+        result: dict[str, Any] = {
+            "points": [],
+            "range": [-4.0 * scale, 4.0 * scale],
+            "factor_min": settings.factor_min,
+            "factor_max": settings.factor_max,
+            "curve_type": settings.indoor_curve_type,
+            "formula": settings.indoor_formula,
+            "warning": None,
+        }
+        try:
+            curve = settings.indoor_curve()
+        except CurveError as err:
+            if err.formula_error is not None:
+                result["warning"] = {**err.formula_error.as_dict(), "gap": None}
+            return result
+        # La plage : au moins −4 à 4 °C, les écarts du moment, et les endroits où
+        # la droite atteint ses bornes (limités à ±20 °C).
+        interesting = [*indoor_gaps]
+        if settings.indoor_gain > 0:
+            interesting += [max(-20.0, min(20.0, (1.0 - bound) / settings.indoor_gain)) for bound in (settings.factor_min, settings.factor_max)]
+        low = math.floor(min([-4.0, *interesting]) - 1)
+        high = math.ceil(max([4.0, *interesting]) + 1)
+        count = 160
+        points: list[list[float | None]] = []
+        for index in range(count + 1):
+            error = low + (high - low) * index / count  # en °C
+            try:
+                points.append([round(error * scale, 3), round(curve(error), 4)])
+            except CurveError as err:
+                points.append([round(error * scale, 3), None])
+                if result["warning"] is None and err.formula_error is not None:
+                    result["warning"] = {**err.formula_error.as_dict(), "gap": round(error * scale, 2)}
+        result["points"] = points
+        result["range"] = [round(low * scale, 3), round(high * scale, 3)]
+        return result
 
     def _preview_marker(self, thermostat_runtime: ThermostatRuntime, settings: Settings) -> dict[str, Any] | None:
         """La situation d'un thermostat avec ces réglages, pour le graphique.
@@ -223,6 +290,7 @@ class DashboardMixin:
             "setpoint": inputs.setpoint,
             "outdoor": inputs.outdoor,
             "indoor": inputs.indoor,
+            "indoor_gap": round(indoor_gap_for(inputs.mode, inputs.setpoint, inputs.indoor), 2) if inputs.indoor is not None else None,
             "requested": inputs.requested,
         }
         try:

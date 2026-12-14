@@ -20,8 +20,9 @@ from typing import Any
 
 from .algorithm import Settings
 from .const import (
-    CURVE_TYPE_OPTIONS,
+    FORMULA_FIELDS,
     NUMBER_PARAMS,
+    SELECT_PARAMS,
     SWITCH_PARAMS,
     TEXT_PARAMS,
     THERMOSTAT_ONLY_FIELDS,
@@ -40,6 +41,7 @@ ERROR_NOT_FOR_CENTRAL = "not_for_central"
 _NUMBERS = {p.field: p for p in NUMBER_PARAMS}
 _BOOLEANS = {p.field for p in SWITCH_PARAMS}
 _TEXTS = {p.field: p.max_length for p in TEXT_PARAMS}
+_SELECTS = {p.field: p.options for p in SELECT_PARAMS}
 
 
 class ChangeError(ValueError):
@@ -75,8 +77,8 @@ def _check_value(name: str, value: Any) -> Any:
         if not isinstance(value, bool):
             raise ChangeError(ERROR_WRONG_TYPE, name)
         return value
-    if name == "curve_type":
-        if value not in CURVE_TYPE_OPTIONS:
+    if name in _SELECTS:
+        if value not in _SELECTS[name]:
             raise ChangeError(ERROR_WRONG_TYPE, name)
         return value
     if name in _TEXTS:
@@ -93,16 +95,24 @@ def curve_change_error(settings: Settings) -> ChangeError | None:
     error = settings.curve_error()
     if error is None:
         return None
-    details: dict[str, Any] = {
-        "gap_1": settings.gap_1,
-        "offset_1": settings.offset_1,
-        "gap_2": settings.gap_2,
-        "offset_2": settings.offset_2,
-        "max_offset": settings.max_offset,
-    }
+    # Les points de la courbe extérieure n'ont rien à voir avec une erreur de
+    # la courbe du facteur intérieur : seuls les détails de sa formule.
+    details: dict[str, Any] = (
+        {}
+        if error.indoor
+        else {
+            "gap_1": settings.gap_1,
+            "offset_1": settings.offset_1,
+            "gap_2": settings.gap_2,
+            "offset_2": settings.offset_2,
+            "max_offset": settings.max_offset,
+        }
+    )
     if error.formula_error is not None:
         details.update(error.formula_error.as_dict())
-    field = "formula" if error.formula_error is not None else None
+    field = None
+    if error.formula_error is not None:
+        field = "indoor_formula" if error.indoor else "formula"
     return ChangeError(f"curve_{error.code}", field, details)
 
 
@@ -124,14 +134,16 @@ def apply_changes(
     puis les autres modifications s'appliquent.
 
     La courbe n'est vérifiée que si elle sert : réglages centraux, ou
-    thermostat qui ne suit pas les réglages centraux ; et la formule seulement
-    si le type de courbe choisi est « formule ».
+    thermostat qui ne suit pas les réglages centraux ; une formule seulement si
+    le type de courbe choisi est « formule » ; et la courbe du facteur
+    intérieur seulement si la correction intérieure est activée.
 
-    Une formule incorrecte (ou vide) envoyée alors qu'un autre type de courbe
-    est choisi n'est pas enregistrée : la dernière formule valide est gardée.
+    Une formule incorrecte (ou vide) envoyée alors qu'elle ne sert pas (autre
+    type de courbe choisi, ou correction intérieure éteinte pour la formule du
+    facteur) n'est pas enregistrée : la dernière formule valide est gardée.
     C'est le cas quand on écrit une formule dans le tableau de bord, puis qu'on
-    revient à la droite sans la corriger. (L'entité « formule », elle, refuse
-    une formule incorrecte avec un message : voir text.py.)
+    revient à la droite sans la corriger. (Les entités « formule », elles,
+    refusent une formule incorrecte avec un message : voir text.py.)
     """
     values: dict[str, Any] = {}
     for name, value in changes.items():
@@ -149,16 +161,22 @@ def apply_changes(
         error = curve_change_error(new)
         if error is not None:
             raise error
-    if "formula" in values and new.curve_type != CURVE_FORMULA and formula_error(new.formula) is not None:
-        # Formule incorrecte, et qui ne sert pas : on garde la précédente.
-        new = replace(new, formula=base.formula)
+    for field, type_field in FORMULA_FIELDS.items():
+        used = getattr(new, type_field) == CURVE_FORMULA and (field != "indoor_formula" or new.indoor_enabled)
+        if field in values and not used and formula_error(getattr(new, field)) is not None:
+            # Formule incorrecte, et qui ne sert pas : on garde la précédente.
+            new = replace(new, **{field: getattr(base, field)})
     return new
 
 
-def formula_error(text: str) -> ChangeError | None:
-    """L'erreur d'écriture d'une formule (présentée comme un refus), ou None."""
+def formula_error(text: str, field: str = "formula") -> ChangeError | None:
+    """L'erreur d'écriture d'une formule (présentée comme un refus), ou None.
+
+    field : le réglage qui contient la formule (« formula » pour la courbe
+    extérieure, « indoor_formula » pour le facteur intérieur).
+    """
     try:
         compile_formula(text)
     except FormulaError as err:
-        return ChangeError(f"curve_formula_{err.code}", "formula", err.as_dict())
+        return ChangeError(f"curve_formula_{err.code}", field, err.as_dict())
     return None

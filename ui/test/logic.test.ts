@@ -81,6 +81,12 @@ describe("nombres et messages", () => {
     expect(problemText({ code: "curve_formula_bizarre", field: "formula", details: {} }, "en")).toBe("Incorrect formula.");
     expect(problemText({ code: "autre_chose", field: null, details: {} }, "en")).toBe("The change was refused.");
     expect(warningText({ code: "math_domain", position: null, text: null, gap: -2.5 }, "en")).toContain("-2.5 °C");
+    expect(warningText({ code: "math_domain", position: null, text: null, gap: 1 }, "en", true)).toContain(
+      "The factor formula cannot be computed for an indoor gap of 1 °C",
+    );
+    expect(warningText({ code: "unexpected_end", position: 3, text: null, gap: null }, "en", true)).toBe(
+      "Incorrect formula: The formula stops too early (position 3).",
+    );
     expect(statusText("no_outdoor_temperature")).toBe("No outdoor temperature");
     expect(statusText(undefined)).toBe("Unknown state");
   });
@@ -189,5 +195,17 @@ describe("unité des températures", () => {
     } finally {
       useTemperatureUnit(undefined);
     }
+  });
+});
+
+describe("résumé des réglages : correction intérieure", () => {
+  it("donne le type de courbe du facteur, ou sa formule", () => {
+    const line = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true }, String);
+    expect(line.at(-1)).toBe("Indoor correction: Straight line, gain 1, factor between 0 and 2");
+    const logistic = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true, indoor_curve_type: "logistic" }, String);
+    expect(logistic.at(-1)).toBe("Indoor correction: S curve, gain 1, factor between 0 and 2");
+    const formula = summaryOf({ ...CENTRAL_SETTINGS, indoor_enabled: true, indoor_curve_type: "formula", indoor_formula: "0.5" }, String);
+    expect(formula.at(-1)).toBe("Indoor correction: formula 0.5, factor between 0 and 2");
+    expect(summaryOf(CENTRAL_SETTINGS, String).at(-1)).toBe("Indoor correction: off");
   });
 });

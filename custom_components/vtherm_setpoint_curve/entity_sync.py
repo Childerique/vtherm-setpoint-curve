@@ -73,12 +73,16 @@ def uid_from_unique_id(unique_id: str) -> str | None:
 
     Les entités du plugin ont pour identifiant "<identifiant du VTherm>_<clé>",
     ou "central_<clé>" pour les réglages centraux (renvoie alors CENTRAL_UID).
+
+    Les clés les plus longues sont essayées d'abord : une clé peut finir comme
+    une autre (« curve_type » est la fin de « …_curve_type »), et c'est la plus
+    longue qui est la bonne.
     """
-    for keys in _KEYS_BY_PLATFORM.values():
-        for key in keys:
-            suffix = f"_{key}"
-            if unique_id.endswith(suffix):
-                return unique_id[: -len(suffix)]
+    keys = sorted((key for keys in _KEYS_BY_PLATFORM.values() for key in keys), key=len, reverse=True)
+    for key in keys:
+        suffix = f"_{key}"
+        if unique_id.endswith(suffix):
+            return unique_id[: -len(suffix)]
     return None
 
 

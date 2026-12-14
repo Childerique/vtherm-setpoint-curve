@@ -142,6 +142,8 @@ export class SetpointCurveWidget extends LitElement {
             maxOffset: preview.max_offset,
             handles: [],
             markers: preview.markers,
+            // Comme dans la configuration : décalages en négatif.
+            inverted: true,
           };
     const language = hass.locale?.language ?? hass.language;
     return html`

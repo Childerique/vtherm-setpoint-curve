@@ -45,8 +45,9 @@ from homeassistant.helpers.storage import Store
 
 from .algorithm import Settings
 from .const import (
-    CURVE_TYPE_OPTIONS,
+    FORMULA_FIELDS,
     NUMBER_PARAMS,
+    SELECT_PARAMS,
     STORAGE_KEY,
     STORAGE_SAVE_DELAY_SEC,
     STORAGE_VERSION,
@@ -62,6 +63,8 @@ _NUMBER_RANGES: dict[str, tuple[float, float]] = {p.field: (p.minimum, p.maximum
 _BOOLEAN_FIELDS: frozenset[str] = frozenset(p.field for p in SWITCH_PARAMS)
 #: Les réglages texte, avec leur longueur maximale.
 _TEXT_FIELDS: dict[str, int] = {p.field: p.max_length for p in TEXT_PARAMS}
+#: Les réglages à choix (types de courbe), avec leurs choix possibles.
+_SELECT_FIELDS: dict[str, tuple[str, ...]] = {p.field: p.options for p in SELECT_PARAMS}
 
 #: Mémoire de l'hystérésis : (conditions du calcul, valeur reçue par le
 #: climatiseur). Les conditions sont (mode, demande de VT, consigne, pas de
@@ -112,14 +115,14 @@ def settings_from_record(record: Any, base: Settings) -> Settings:
     for name, value in record.items():
         if name in _BOOLEAN_FIELDS and isinstance(value, bool):
             values[name] = value
-        elif name == "curve_type" and value in CURVE_TYPE_OPTIONS:
+        elif name in _SELECT_FIELDS and value in _SELECT_FIELDS[name]:
             values[name] = value
         elif name in _TEXT_FIELDS and isinstance(value, str) and len(value) <= _TEXT_FIELDS[name]:
             # Une formule de la 0.6.0 peut appeler la variable « ecart » : elle
             # est réécrite avec x (voir formula.upgrade_legacy_formula). Une
             # formule mal écrite est gardée telle quelle : la courbe est alors
             # signalée invalide, et l'utilisateur la corrige.
-            values[name] = upgrade_legacy_formula(value) if name == "formula" else value
+            values[name] = upgrade_legacy_formula(value) if name in FORMULA_FIELDS else value
         elif (
             name in _NUMBER_RANGES
             and isinstance(value, (int, float))
