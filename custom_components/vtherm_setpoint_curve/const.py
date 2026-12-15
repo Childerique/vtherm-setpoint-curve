@@ -172,6 +172,37 @@ DEFAULT_FACTOR_MAX = 1.0
 DEFAULT_INDOOR_FORMULA = "1 - 0.5 * x"
 
 # ---------------------------------------------------------------------------
+# Mode d'action (depuis la 0.9) : décaler la consigne, ou injecter une
+# température de pièce corrigée
+# ---------------------------------------------------------------------------
+# Par défaut, le plugin décale la consigne envoyée au climatiseur (comme avant
+# la 0.9). En mode « température », la consigne n'est plus modifiée : le plugin
+# calcule une température de pièce corrigée (pièce + décalage en chauffage,
+# pièce − décalage en clim), que le climatiseur utilise à la place de sa propre
+# mesure (voir injection.py). Le climatiseur voit alors le même écart entre sa
+# consigne et « sa » température qu'avec la consigne décalée.
+#
+# Ces trois réglages sont propres à chaque thermostat (jamais centraux) : ils
+# dépendent du climatiseur et de la façon dont il reçoit la température.
+
+#: Les deux modes d'action, dans l'ordre de la liste.
+SEND_SETPOINT = "setpoint"
+SEND_TEMPERATURE = "temperature"
+SEND_MODE_OPTIONS: tuple[str, ...] = (SEND_SETPOINT, SEND_TEMPERATURE)
+DEFAULT_SEND_MODE = SEND_SETPOINT
+#: Renvoi régulier de la température aux entités de la liste, en minutes.
+#: 0 = désactivé (la valeur n'est envoyée que quand elle change).
+DEFAULT_TEMPERATURE_KEEPALIVE = 0.0
+#: Les types d'entités auxquelles le plugin peut écrire la température :
+#: celles qui ont un service « set_value » qui prend un nombre.
+TEMPERATURE_TARGET_DOMAINS: tuple[str, ...] = ("number", "input_number")
+#: Nombre maximal d'entités dans la liste (largement assez : une par climatiseur).
+MAX_TEMPERATURE_TARGETS = 20
+#: Décimales de la température corrigée (0,1 °C ou 0,1 °F suffit largement ;
+#: cela évite aussi des envois pour des différences invisibles).
+CORRECTED_TEMPERATURE_DECIMALS = 1
+
+# ---------------------------------------------------------------------------
 # Description des entités, une par paramètre et par thermostat
 # ---------------------------------------------------------------------------
 # Chaque entité a une « clé » (key). Elle sert :
@@ -238,6 +269,19 @@ NUMBER_PARAMS: tuple[NumberParam, ...] = (
     NumberParam("curve_indoor_gain", "indoor_gain", 0.0, 5.0, 0.05, "/°C", "mdi:home-thermometer-outline", False),
     NumberParam("curve_indoor_factor_min", "factor_min", 0.0, 1.0, 0.05, None, "mdi:arrow-collapse-down", False),
     NumberParam("curve_indoor_factor_max", "factor_max", 1.0, 5.0, 0.05, None, "mdi:arrow-collapse-up", False),
+    # Depuis la 0.9 : renvoi régulier de la température corrigée (minutes, 0 =
+    # désactivé). Jusqu'à 24 heures.
+    NumberParam(
+        "curve_temperature_keepalive",
+        "temperature_keepalive",
+        0.0,
+        1440.0,
+        1.0,
+        "min",
+        "mdi:timer-refresh-outline",
+        False,
+        thermostat_only=True,
+    ),
 )
 
 SWITCH_PARAMS: tuple[SwitchParam, ...] = (
@@ -253,6 +297,8 @@ SELECT_PARAMS: tuple[SelectParam, ...] = (
     SelectParam("curve_type", "curve_type", "mdi:chart-line", CURVE_TYPE_OPTIONS),
     # Depuis la 0.8 : la courbe du facteur intérieur (mêmes types).
     SelectParam("curve_indoor_type", "indoor_curve_type", "mdi:home-analytics", CURVE_TYPE_OPTIONS),
+    # Depuis la 0.9 : décaler la consigne ou injecter une température (propre au thermostat).
+    SelectParam("curve_send_mode", "send_mode", "mdi:swap-horizontal", SEND_MODE_OPTIONS, thermostat_only=True),
 )
 
 TEXT_PARAMS: tuple[TextParam, ...] = (
@@ -264,15 +310,26 @@ TEXT_PARAMS: tuple[TextParam, ...] = (
 #: Les réglages qui sont des formules, et le type de courbe qui les utilise.
 FORMULA_FIELDS: dict[str, str] = {"formula": "curve_type", "indoor_formula": "indoor_curve_type"}
 
+#: Les réglages qui sont des listes d'entités, avec les types d'entités
+#: acceptés. Ils n'ont pas d'entité Home Assistant : ils se règlent dans le
+#: tableau de bord. Depuis la 0.9 : les entités qui reçoivent la température
+#: corrigée.
+ENTITY_LIST_FIELDS: dict[str, tuple[str, ...]] = {"temperature_targets": TEMPERATURE_TARGET_DOMAINS}
+
 #: Les réglages propres à un thermostat : ils ne sont jamais repris des
 #: réglages centraux. Tous les autres le sont quand le thermostat suit les
 #: réglages centraux.
 THERMOSTAT_ONLY_FIELDS: frozenset[str] = frozenset(
-    p.field for p in (*NUMBER_PARAMS, *SWITCH_PARAMS, *SELECT_PARAMS, *TEXT_PARAMS) if p.thermostat_only
+    {
+        *(p.field for p in (*NUMBER_PARAMS, *SWITCH_PARAMS, *SELECT_PARAMS, *TEXT_PARAMS) if p.thermostat_only),
+        *ENTITY_LIST_FIELDS,
+    }
 )
 
 #: Clé du capteur de diagnostic (la consigne calculée et le détail du calcul).
 SENSOR_KEY = "curve_calculated_setpoint"
+#: Depuis la 0.9 : clé du capteur « température corrigée » (voir injection.py).
+CORRECTED_SENSOR_KEY = "curve_corrected_temperature"
 
 #: Toutes les clés d'entités. Sert à retrouver, à partir de l'identifiant unique
 #: d'une entité, le VTherm auquel elle appartient (pour le ménage).
@@ -282,6 +339,7 @@ ALL_ENTITY_KEYS: tuple[str, ...] = (
     *(p.key for p in SELECT_PARAMS),
     *(p.key for p in TEXT_PARAMS),
     SENSOR_KEY,
+    CORRECTED_SENSOR_KEY,
 )
 
 # ---------------------------------------------------------------------------
@@ -297,6 +355,16 @@ STATUS_NOT_HEAT_COOL = "not_heating_or_cooling"  # VTherm arrêté ou dans un au
 STATUS_NO_OUTDOOR = "no_outdoor_temperature"  # aucune température extérieure disponible
 STATUS_INVALID_CURVE = "invalid_curve"  # réglages de la courbe incohérents
 STATUS_DEVICE_CHANGE = "device_change"  # changement fait sur l'appareil, recopié tel quel
+#: Depuis la 0.9 : mode « température » ; la consigne n'est pas modifiée, le
+#: décalage est appliqué à la température injectée (voir injection.py).
+STATUS_TEMPERATURE_MODE = "temperature_mode"
+# Statuts du capteur « température corrigée » (en plus de STATUS_DISABLED,
+# STATUS_NOT_HEAT_COOL, STATUS_WAITING, STATUS_NO_OUTDOOR et
+# STATUS_INVALID_CURVE, qui gardent leur sens) :
+STATUS_CORRECTED = "corrected"  # température de la pièce corrigée par le décalage
+STATUS_SETPOINT_MODE = "setpoint_mode"  # mode consigne : la température réelle de la pièce
+STATUS_NO_ROOM = "no_room_temperature"  # température de la pièce inconnue : rien à envoyer
+STATUS_STALE_ROOM = "stale_room_temperature"  # plus de mesure de la pièce depuis le délai de sécurité de VT
 
 ATTR_STATUS = "status"
 ATTR_HVAC_MODE = "hvac_mode"
@@ -305,6 +373,8 @@ ATTR_VTHERM_REQUEST = "vtherm_request"
 ATTR_OUTDOOR = "outdoor_temperature"
 ATTR_OUTDOOR_SOURCE = "outdoor_source"
 ATTR_INDOOR = "indoor_temperature"
+ATTR_ROOM_MEASURED_AT = "room_measured_at"  # date de la dernière mesure de la pièce reçue par VT
+ATTR_STALE_DELAY = "stale_after_min"  # délai de sécurité de VT, en minutes
 ATTR_GAP = "gap"
 ATTR_CURVE_OFFSET = "curve_offset"
 ATTR_INDOOR_FACTOR = "indoor_factor"
@@ -327,6 +397,15 @@ ATTR_USE_CENTRAL = "use_central"
 ATTR_INDOOR_GAP = "indoor_gap"
 ATTR_INDOOR_CURVE_TYPE = "indoor_curve_type"
 ATTR_CURVE_ERROR_SOURCE = "curve_error_source"
+#: Depuis la 0.9 : le mode d'action, et la température corrigée (mode
+#: « température »). Capteur « température corrigée » : le décalage appliqué à
+#: la température de la pièce (+ en chauffage, − en clim), les entités qui la
+#: reçoivent et le renvoi régulier.
+ATTR_SEND_MODE = "send_mode"
+ATTR_CORRECTED = "corrected_temperature"
+ATTR_TEMPERATURE_OFFSET = "temperature_offset"
+ATTR_TARGETS = "target_entities"
+ATTR_KEEPALIVE = "keepalive_minutes"
 
 #: Valeurs possibles de l'attribut « source de la température extérieure »
 #: quand ce n'est pas un identifiant d'entité.

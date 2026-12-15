@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.climate import DOMAIN as CLIMATE_DOMAIN
@@ -25,6 +26,7 @@ from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .algorithm import SendPath
@@ -74,6 +76,32 @@ def hvac_mode_name(mode: Any) -> str:
     sur le point gère aussi une écriture du type "HVACMode.HEAT".
     """
     return str(mode or "").lower().rsplit(".", 1)[-1]
+
+
+def room_measure_age(thermostat: Any) -> tuple[datetime | None, float | None, float | None]:
+    """L'âge de la dernière mesure de la pièce reçue par VT, et son délai de sécurité.
+
+    Renvoie (date de la mesure, âge en minutes, délai en minutes). VT garde la
+    dernière température reçue quand son capteur devient indisponible, et ne
+    met jamais un VTherm over_climate en mode sécurité : le plugin compare
+    lui-même l'âge de la mesure au délai de sécurité réglé dans VT. None quand
+    une information manque (sécurité non configurée dans VT, pas encore de
+    mesure...) : la mesure compte alors comme récente.
+    """
+    measured = getattr(thermostat, "last_temperature_measure", None)
+    if not isinstance(measured, datetime):
+        return None, None, None
+    manager = getattr(thermostat, "safety_manager", None)
+    delay = as_number(getattr(manager, "safety_delay_min", None)) if getattr(manager, "is_configured", False) is True else None
+    # L'heure de VT (que ses tests peuvent fixer), sinon celle de HA.
+    now = getattr(thermostat, "now", None)
+    if not isinstance(now, datetime):
+        now = dt_util.now()
+    if measured.tzinfo is None:
+        measured = measured.replace(tzinfo=dt_util.get_default_time_zone())
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt_util.get_default_time_zone())
+    return measured, (now - measured).total_seconds() / 60.0, delay
 
 
 #: Les unités de température que l'on sait convertir.

@@ -9,7 +9,9 @@
  * - <vtherm-setpoint-curve-config> : la rubrique « Courbe de consigne » du menu
  *   d'un thermostat. Elle montre l'état du dernier calcul et le tableau résumé
  *   du thermostat, ses deux interrupteurs, puis soit les graphiques et un
- *   résumé des réglages centraux qu'il suit, soit ses propres réglages.
+ *   résumé des réglages centraux qu'il suit, soit ses propres réglages ; enfin
+ *   ses paramètres avancés (fermés par défaut) : décaler la consigne ou
+ *   injecter une température de pièce corrigée.
  *
  * Tout le fonctionnement commun (lecture, brouillon, graphique, boutons) est
  * dans editor.ts.
@@ -21,7 +23,7 @@ import type { PropertyValues, TemplateResult } from "lit";
 
 import { CENTRAL } from "./api.js";
 import type { Snapshot } from "./api.js";
-import { CurveCardBase, summaryOf } from "./editor.js";
+import { ADVANCED_FIELDS, CurveCardBase, summaryOf } from "./editor.js";
 import { switchField } from "./controls.js";
 import { followsCentral } from "./settings.js";
 import type { Values } from "./settings.js";
@@ -98,10 +100,14 @@ export class ThermostatCurveCard extends CurveCardBase {
     return snapshot.thermostats[this.thermostatId]?.settings;
   }
 
-  /** Les deux interrupteurs du thermostat, puis ses réglages s'il ne suit pas les réglages centraux. */
+  /**
+   * Les deux interrupteurs du thermostat, ses réglages s'il ne suit pas les
+   * réglages centraux, et ses paramètres avancés quand ils sont ouverts.
+   */
   protected override shownFields(values: Values): Set<string> {
     const own = values["use_central"] === true ? [] : [...super.shownFields(values)];
-    return new Set(["enabled", "use_central", ...own]);
+    const advanced = this.advancedOpen ? ADVANCED_FIELDS : [];
+    return new Set(["enabled", "use_central", ...own, ...advanced]);
   }
 
   protected override renderContent(hass: Hass, snapshot: Snapshot, saved: Values): TemplateResult {
@@ -132,6 +138,7 @@ export class ThermostatCurveCard extends CurveCardBase {
         onChange: (value) => this.propose({ use_central: value }),
       })}
       ${central ? this._renderInherited(snapshot) : this.renderEditor(hass, snapshot, values, editable)}
+      ${this.renderAdvanced(hass, snapshot, this.thermostatId, values, editable)}
     `;
   }
 

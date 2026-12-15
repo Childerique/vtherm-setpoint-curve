@@ -1,7 +1,8 @@
 /**
  * Le widget de la vue d'ensemble d'un thermostat : la consigne envoyée au
- * climatiseur, l'écart et le décalage du moment, et la courbe en petit avec la
- * position actuelle du thermostat.
+ * climatiseur, l'écart et le décalage du moment (en mode température, aussi la
+ * température de pièce envoyée), et la courbe en petit avec la position
+ * actuelle du thermostat.
  *
  * Les chiffres viennent du capteur « consigne calculée » du thermostat (déjà
  * connu du navigateur). La courbe est demandée au plugin (commande
@@ -152,11 +153,17 @@ export class SetpointCurveWidget extends LitElement {
         <span class="source">${t(central ? "widget.central" : "widget.own")}</span>
       </div>
       ${Number.isFinite(value) ? html`<div class="value">${t("widget.sent", { value: this._format(value) })}</div>` : nothing}
-      ${status === "ok"
+      ${status === "ok" || status === "temperature_mode"
         ? html`<div class="detail">
             ${t("widget.detail", { gap: this._format(attributes["gap"]), offset: this._format(attributes["offset"]) })}
           </div>`
         : html`<div class="status">${statusText(status)}</div>`}
+      ${
+        // Mode température (0.9) : la température de pièce envoyée.
+        typeof attributes["corrected_temperature"] === "number"
+          ? html`<div class="detail">${t("widget.corrected", { value: this._format(attributes["corrected_temperature"]) })}</div>`
+          : nothing
+      }
       ${model === undefined
         ? nothing
         : html`<vtherm-setpoint-curve-chart compact .model=${model} .language=${language}></vtherm-setpoint-curve-chart>`}

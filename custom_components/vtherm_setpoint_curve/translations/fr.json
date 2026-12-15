@@ -68,6 +68,9 @@
       },
       "curve_indoor_factor_max": {
         "name": "Courbe correction intérieure : facteur max"
+      },
+      "curve_temperature_keepalive": {
+        "name": "Courbe température corrigée : renvoi régulier"
       }
     },
     "select": {
@@ -85,6 +88,13 @@
           "logistic": "Courbe en S",
           "line": "Droite",
           "formula": "Formule"
+        }
+      },
+      "curve_send_mode": {
+        "name": "Courbe mode d'action",
+        "state": {
+          "setpoint": "Décaler la consigne",
+          "temperature": "Injecter une température corrigée"
         }
       }
     },
@@ -120,7 +130,8 @@
               "not_heating_or_cooling": "VTherm ni en chauffage ni en clim",
               "no_outdoor_temperature": "Pas de température extérieure",
               "invalid_curve": "Courbe invalide",
-              "device_change": "Changement fait sur l'appareil, recopié sans modification"
+              "device_change": "Changement fait sur l'appareil, recopié sans modification",
+              "temperature_mode": "Consigne non modifiée : décalage appliqué à la température injectée"
             }
           },
           "hvac_mode": {
@@ -193,6 +204,9 @@
               "formula": "Formule"
             }
           },
+          "corrected_temperature": {
+            "name": "Température corrigée"
+          },
           "outdoor_source": {
             "name": "Source de la température extérieure",
             "state": {
@@ -241,6 +255,103 @@
               "outdoor": "Courbe extérieure",
               "indoor": "Facteur intérieur"
             }
+          },
+          "send_mode": {
+            "name": "Mode d'action",
+            "state": {
+              "setpoint": "Décaler la consigne",
+              "temperature": "Injecter une température corrigée"
+            }
+          }
+        }
+      },
+      "curve_corrected_temperature": {
+        "name": "Courbe température corrigée",
+        "state_attributes": {
+          "status": {
+            "name": "Statut",
+            "state": {
+              "corrected": "Température corrigée",
+              "setpoint_mode": "Mode consigne : température réelle",
+              "disabled": "Courbe désactivée : température réelle",
+              "not_heating_or_cooling": "VTherm ni en chauffage ni en clim : température réelle",
+              "waiting": "En attente de la consigne : température réelle",
+              "no_outdoor_temperature": "Pas de température extérieure : température réelle",
+              "invalid_curve": "Courbe invalide : température réelle",
+              "no_room_temperature": "Température de la pièce inconnue",
+              "stale_room_temperature": "Pas de mesure de la pièce depuis le délai de sécurité de VT : rien n'est envoyé"
+            }
+          },
+          "hvac_mode": {
+            "name": "Mode du VTherm"
+          },
+          "vtherm_setpoint": {
+            "name": "Consigne du VTherm"
+          },
+          "outdoor_temperature": {
+            "name": "Température extérieure"
+          },
+          "gap": {
+            "name": "Écart"
+          },
+          "curve_offset": {
+            "name": "Décalage de la courbe"
+          },
+          "indoor_factor": {
+            "name": "Facteur intérieur"
+          },
+          "indoor_temperature": {
+            "name": "Température réelle de la pièce"
+          },
+          "room_measured_at": {
+            "name": "Dernière mesure de la pièce"
+          },
+          "stale_after_min": {
+            "name": "Délai de sécurité de VT (min)"
+          },
+          "send_mode": {
+            "name": "Mode d'action",
+            "state": {
+              "setpoint": "Décaler la consigne",
+              "temperature": "Injecter une température corrigée"
+            }
+          },
+          "temperature_offset": {
+            "name": "Décalage appliqué à la pièce"
+          },
+          "target_entities": {
+            "name": "Entités mises à jour"
+          },
+          "keepalive_minutes": {
+            "name": "Renvoi régulier (min, 0 = désactivé)"
+          },
+          "curve_error": {
+            "name": "Erreur de la courbe",
+            "state": {
+              "not_finite": "Valeur non numérique",
+              "same_gap": "Écarts identiques",
+              "offset_range": "Décalage hors limites",
+              "logistic_offset_range": "Courbe en S : décalage égal à 0 ou au maximum",
+              "not_decreasing": "La courbe en S ne descend pas",
+              "unknown_type": "Type de courbe inconnu",
+              "formula_empty": "Formule : vide",
+              "formula_too_long": "Formule : trop longue",
+              "formula_too_deep": "Formule : trop de parenthèses imbriquées",
+              "formula_unexpected_char": "Formule : caractère non autorisé",
+              "formula_unexpected_token": "Formule : élément inattendu",
+              "formula_unexpected_end": "Formule : incomplète",
+              "formula_missing_parenthesis": "Formule : parenthèse non fermée",
+              "formula_decimal_comma": "Formule : virgule au lieu d'un point",
+              "formula_unknown_name": "Formule : nom inconnu",
+              "formula_unknown_function": "Formule : fonction inconnue",
+              "formula_not_a_function": "Formule : ce nom n'est pas une fonction",
+              "formula_missing_arguments": "Formule : fonction sans parenthèses",
+              "formula_argument_count": "Formule : mauvais nombre d'arguments",
+              "formula_division_by_zero": "Formule : division par zéro",
+              "formula_math_domain": "Formule : calcul impossible",
+              "formula_overflow": "Formule : nombre trop grand",
+              "formula_not_finite": "Formule : résultat non numérique"
+            }
           }
         }
       }
@@ -261,6 +372,12 @@
     },
     "not_for_central": {
       "message": "Ce réglage n'existe que pour un thermostat."
+    },
+    "invalid_entity": {
+      "message": "Entité refusée : « {entity} » n'est pas une entité {domains}."
+    },
+    "too_many_entities": {
+      "message": "Liste refusée : au plus {max} entités."
     },
     "curve_not_finite": {
       "message": "Réglage refusé : la courbe a besoin de nombres."

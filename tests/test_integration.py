@@ -18,7 +18,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.vtherm_setpoint_curve.const import DOMAIN as SC_DOMAIN
 from custom_components.vtherm_setpoint_curve.const import STORAGE_KEY, STORAGE_VERSION
@@ -124,7 +124,7 @@ async def set_outdoor(hass, vtherm, value):
 
 
 #: Les réglages propres à un thermostat (jamais centraux).
-THERMOSTAT_ONLY_KEYS = {"curve_enabled", "curve_use_central"}
+THERMOSTAT_ONLY_KEYS = {"curve_enabled", "curve_use_central", "curve_send_mode", "curve_temperature_keepalive"}
 
 
 def central_entity_id(hass, platform, key):
@@ -152,7 +152,7 @@ async def use_own_settings(hass, vtherm):
 
 
 #: Nombre d'entités : par VTherm, et pour les réglages centraux.
-PER_VTHERM = 17
+PER_VTHERM = 20
 CENTRAL = 14
 
 
@@ -212,7 +212,10 @@ async def test_entities_on_vtherm_device(hass: HomeAssistant, fake_temp_sensor, 
     assert len(plugin_devices) == 1
     assert {e.device_id for e in ours} == {vtherm_device, plugin_devices[0].id}
     assert sum(e.device_id == vtherm_device for e in ours) == PER_VTHERM
-    assert {e.entity_category for e in ours} == {EntityCategory.CONFIG, EntityCategory.DIAGNOSTIC}
+    # Depuis la 0.9 : le capteur « température corrigée » n'a pas de catégorie
+    # (c'est une vraie mesure, à laquelle un appareil peut s'abonner).
+    assert {e.entity_category for e in ours} == {EntityCategory.CONFIG, EntityCategory.DIAGNOSTIC, None}
+    assert [e.entity_id for e in ours if e.entity_category is None] == [entity_id_of(hass, "sensor", vtherm, "curve_corrected_temperature")]
 
     # Le VTherm suit les réglages centraux : ses réglages de courbe sont indisponibles.
     assert hass.states.get(entity_id_of(hass, "switch", vtherm, "curve_use_central")).state == "on"
@@ -1971,3 +1974,385 @@ async def test_failed_unload_rearms_the_attach_check(hass: HomeAssistant, fake_t
     runtime.async_shutdown()
     vtherm.remove_thermostat()
     await hass.async_block_till_done()
+
+
+# ---------------------------------------------------------------------------
+# Mode « température » : injection d'une température corrigée (0.9)
+# ---------------------------------------------------------------------------
+
+
+def corrected_state(hass, vtherm):
+    return hass.states.get(entity_id_of(hass, "sensor", vtherm, "curve_corrected_temperature"))
+
+
+async def set_send_mode(hass, vtherm, option):
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": entity_id_of(hass, "select", vtherm, "curve_send_mode"), "option": option}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def change(hass, vtherm, **changes):
+    """Modifie des réglages du thermostat comme le tableau de bord (tous ensemble)."""
+    runtime = get_runtime(hass)
+    runtime.async_change_settings(runtime.thermostats[vtherm.unique_id], changes)
+    await hass.async_block_till_done()
+
+
+def fake_target(hass, entity_id="input_number.clim_temp", **attributes):
+    """Une entité qui reçoit la température (son service set_value est simulé, voir async_mock_service)."""
+    hass.states.async_set(entity_id, "20.0", {"min": 0, "max": 40, "step": 0.5, "unit_of_measurement": "°C", **attributes})
+
+
+async def test_temperature_mode_end_to_end(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor, caplog):
+    """Mode consigne : température réelle ; mode température : consigne intacte, pièce + décalage."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.vtherm_setpoint_curve")
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    assert sent(vtherm) == 16.5
+
+    # Mode consigne (par défaut) : le capteur donne la température réelle de la pièce.
+    state = corrected_state(hass, vtherm)
+    assert float(state.state) == 17.5 and state.attributes["unit_of_measurement"] == "°C"
+    assert state.attributes["status"] == "setpoint_mode" and state.attributes["send_mode"] == "setpoint"
+    assert state.attributes["friendly_name"] == "TheOverClimateMockName Curve corrected temperature"
+    assert "entity_category" not in state.attributes
+    # Une entité ajoutée à la liste reçoit la valeur tout de suite (la réelle, en mode consigne).
+    await change(hass, vtherm, temperature_targets=["input_number.clim_temp"])
+    assert [(c.data["entity_id"], c.data["value"]) for c in calls] == [("input_number.clim_temp", 17.5)]
+    # Rien de nouveau : rien n'est renvoyé.
+    await vtherm.async_control_heating(force=True)
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+
+    # Mode température : la pièce est « plus chaude » du décalage (chauffage).
+    await set_send_mode(hass, vtherm, "temperature")
+    state = corrected_state(hass, vtherm)
+    attrs = state.attributes
+    assert attrs["status"] == "corrected" and attrs["send_mode"] == "temperature"
+    offset = attrs["temperature_offset"]
+    # Même décalage que la consigne (courbe en S par défaut, écart 9,5 → 1,055), dans l'autre sens.
+    assert offset == pytest.approx(1.055, abs=1e-3)
+    assert attrs["indoor_temperature"] == 17.5 and attrs["gap"] == 9.5
+    corrected = float(state.state)
+    assert corrected == pytest.approx(17.5 + offset, abs=0.05)
+    assert calls[-1].data["value"] == corrected
+    # La consigne n'est plus décalée : VT renvoie la sienne (après le délai des réglages).
+    await apply_pending(hass)
+    assert sent(vtherm) == 17.5
+    diagnostic = sensor_state(hass, vtherm)
+    assert diagnostic.attributes["status"] == "temperature_mode"
+    assert float(diagnostic.state) == 17.5
+    assert diagnostic.attributes["corrected_temperature"] == corrected
+    assert diagnostic.attributes["send_mode"] == "temperature"
+
+    # La pièce change : la température corrigée suit, et part tout de suite.
+    await send_temperature_change_event(vtherm, 18.2, dt_util.now())
+    await hass.async_block_till_done()
+    corrected = float(corrected_state(hass, vtherm).state)
+    assert corrected == pytest.approx(18.2 + offset, abs=0.05)
+    assert calls[-1].data["value"] == corrected
+    assert sent(vtherm) == 17.5
+
+    # Courbe éteinte pour ce thermostat : la température réelle (le climatiseur
+    # ne garde pas une température corrigée périmée).
+    await set_switch(hass, vtherm, "curve_enabled", False)
+    await hass.async_block_till_done()
+    assert corrected_state(hass, vtherm).attributes["status"] == "disabled"
+    assert float(corrected_state(hass, vtherm).state) == 18.2
+    assert calls[-1].data["value"] == 18.2
+    await set_switch(hass, vtherm, "curve_enabled", True)
+    await hass.async_block_till_done()
+
+    # Retour au mode consigne : température réelle, consigne de nouveau décalée.
+    await set_send_mode(hass, vtherm, "setpoint")
+    assert float(corrected_state(hass, vtherm).state) == 18.2
+    await apply_pending(hass)
+    assert sent(vtherm) == 16.5
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components.vtherm_setpoint_curve")]
+    assert any("envoyé à input_number.clim_temp" in m for m in ours)
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_mode_cooling_and_vtherm_off(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    vtherm, _ = await make_vtherm(hass, COOL_NOT_REGULATED, room=25, ext=33.5)
+    plugin = await add_plugin(hass)
+    await set_send_mode(hass, vtherm, "temperature")
+    await vtherm.async_set_hvac_mode(VThermHvacMode_COOL)
+    await vtherm.async_set_temperature(temperature=24)
+    await vtherm.async_control_heating(force=True)
+    await hass.async_block_till_done()
+    # Clim : la pièce est « plus fraîche » du décalage ; la consigne n'est pas touchée.
+    assert sent(vtherm) == 24.0
+    attrs = corrected_state(hass, vtherm).attributes
+    assert attrs["status"] == "corrected" and attrs["temperature_offset"] < 0
+    assert float(corrected_state(hass, vtherm).state) == pytest.approx(25 + attrs["temperature_offset"], abs=0.05)
+    # VTherm arrêté : la température réelle.
+    await vtherm.async_set_hvac_mode(VThermHvacMode_OFF)
+    await hass.async_block_till_done()
+    await vtherm.async_control_heating(force=True)
+    await hass.async_block_till_done()
+    state = corrected_state(hass, vtherm)
+    assert state.attributes["status"] == "not_heating_or_cooling" and float(state.state) == 25.0
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_targets_keepalive_units_and_errors(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor, caplog):
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass, "input_number.clim_f", unit_of_measurement="°F", min=32, max=100)
+    fake_target(hass, "input_number.clim_bornes", max=17)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, temperature_targets=["input_number.clim_f", "input_number.clim_bornes", "input_number.absente"])
+    written = {c.data["entity_id"]: c.data["value"] for c in calls}
+    # Une entité en °F reçoit la valeur convertie ; une valeur au-delà de la
+    # borne de l'entité est ramenée à la borne ; une entité absente est signalée
+    # une fois dans le journal, sans bloquer les autres.
+    assert written == {"input_number.clim_f": 63.5, "input_number.clim_bornes": 17.0}
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "input_number.absente" in r.getMessage()]
+    assert len(warnings) == 1
+    await vtherm.async_control_heating(force=True)
+    await hass.async_block_till_done()
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "input_number.absente" in r.getMessage()]
+    assert len(warnings) == 1
+    assert len(calls) == 2
+
+    # Renvoi régulier toutes les 5 minutes, même sans changement.
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id_of(hass, "number", vtherm, "curve_temperature_keepalive"), "value": 5}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert len(calls) == 2
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
+    await hass.async_block_till_done()
+    assert len(calls) == 4 and {c.data["value"] for c in calls[2:]} == {63.5, 17.0}
+    # L'entité apparaît : elle reçoit la valeur au renvoi suivant (et le problème est levé).
+    fake_target(hass, "input_number.absente")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=10, seconds=2))
+    await hass.async_block_till_done()
+    assert {c.data["entity_id"] for c in calls[4:]} == {"input_number.clim_f", "input_number.clim_bornes", "input_number.absente"}
+    assert any("de nouveau envoyée à input_number.absente" in r.getMessage() for r in caplog.records)
+    # Renvoi désactivé (0) : plus rien.
+    await change(hass, vtherm, temperature_keepalive=0.0)
+    count = len(calls)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=30))
+    await hass.async_block_till_done()
+    assert len(calls) == count
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_written_to_a_real_input_number(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Avec la vraie intégration input_number (vérification du service comprise)."""
+    from homeassistant.setup import async_setup_component
+
+    vtherm, _ = await make_vtherm(hass)
+    assert await async_setup_component(
+        hass, "input_number", {"input_number": {"clim": {"min": 5, "max": 35, "step": 0.5, "unit_of_measurement": "°C"}}}
+    )
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["input_number.clim"])
+    corrected = float(corrected_state(hass, vtherm).state)
+    assert corrected != 17.5
+    assert float(hass.states.get("input_number.clim").state) == corrected
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_not_resent_when_written_value_is_the_same(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """La comparaison se fait sur la valeur écrite : ramenée à la même borne, elle n'est pas renvoyée."""
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass, "input_number.clim_bornes", max=17)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["input_number.clim_bornes"])
+    assert [c.data["value"] for c in calls] == [17.0]
+    # La température corrigée change, mais reste au-dessus de la borne.
+    for room in (17.8, 18.1):
+        await send_temperature_change_event(vtherm, room, dt_util.now())
+        await hass.async_block_till_done()
+        assert float(corrected_state(hass, vtherm).state) > 17
+    assert [c.data["value"] for c in calls] == [17.0]
+    # Sous la borne : la nouvelle valeur part.
+    await send_temperature_change_event(vtherm, 15.0, dt_util.now())
+    await hass.async_block_till_done()
+    assert calls[-1].data["value"] == float(corrected_state(hass, vtherm).state) < 17
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_one_write_at_a_time_and_last_value_wins(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Un seul envoi en cours par entité ; les valeurs arrivées pendant ce temps : seule la dernière part."""
+    import asyncio
+
+    vtherm, _ = await make_vtherm(hass)
+    fake_target(hass)
+    written: list[float] = []
+    in_flight = 0
+    most_in_flight = 0
+    release = asyncio.Event()
+
+    async def _slow_set_value(call):
+        nonlocal in_flight, most_in_flight
+        in_flight += 1
+        most_in_flight = max(most_in_flight, in_flight)
+        await release.wait()
+        written.append(call.data["value"])
+        in_flight -= 1
+
+    hass.services.async_register("input_number", "set_value", _slow_set_value)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature")
+    # La première valeur part et reste bloquée ; trois autres arrivent pendant ce temps.
+    runtime = get_runtime(hass)
+    runtime.async_change_settings(runtime.thermostats[vtherm.unique_id], {"temperature_targets": ["input_number.clim_temp"]})
+    await asyncio.sleep(0)
+    for room in (17.8, 18.1, 18.4):
+        await send_temperature_change_event(vtherm, room, dt_util.now(), sleep=False)
+        await asyncio.sleep(0)
+    last = float(corrected_state(hass, vtherm).state)
+    release.set()
+    await hass.async_block_till_done()
+    assert most_in_flight == 1
+    # La première, puis seulement la dernière.
+    assert len(written) == 2 and written[-1] == last
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_not_sent_when_room_measure_is_too_old(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Plus de mesure de la pièce depuis le délai de sécurité de VT : plus rien n'est envoyé, renvoi régulier compris."""
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["input_number.clim_temp"], temperature_keepalive=10.0)
+    assert corrected_state(hass, vtherm).attributes["status"] == "corrected"
+    assert len(calls) == 1
+    delay = vtherm.safety_manager.safety_delay_min  # 5 min dans cette configuration de test
+
+    # Dernière mesure plus vieille que le délai (VT la garde, sans mode sécurité pour un over_climate).
+    await send_temperature_change_event(vtherm, 17.5, dt_util.now() - timedelta(minutes=delay + 1))
+    await hass.async_block_till_done()
+    assert not vtherm.safety_manager.is_safety_detected
+    await vtherm.async_control_heating(force=True)  # un cycle de VT
+    await hass.async_block_till_done()
+    state = corrected_state(hass, vtherm)
+    assert state.attributes["status"] == "stale_room_temperature" and state.state == "unknown"
+    assert state.attributes["stale_after_min"] == delay and state.attributes["room_measured_at"]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=10, seconds=1))
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+
+    # Nouvelle mesure : l'envoi reprend.
+    await send_temperature_change_event(vtherm, 18.0, dt_util.now())
+    await hass.async_block_till_done()
+    assert corrected_state(hass, vtherm).attributes["status"] == "corrected"
+    assert len(calls) == 2 and calls[-1].data["value"] == float(corrected_state(hass, vtherm).state)
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_mode_settings_rules(hass: HomeAssistant, hass_storage, fake_temp_sensor, fake_ext_temp_sensor):
+    """Réglages propres au thermostat : gardés en quittant les réglages centraux, enregistrés, refusés pour les centraux."""
+    vtherm, _ = await make_vtherm(hass)
+    plugin = await add_plugin(hass)
+    runtime = get_runtime(hass)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["number.clim", "input_number.clim"], temperature_keepalive=3.0)
+    tr = runtime.thermostats[vtherm.unique_id]
+    assert tr.settings.use_central is True
+    assert runtime.effective(tr).send_mode == "temperature"
+    # Le thermostat quitte les réglages centraux : il garde son mode et ses entités.
+    await use_own_settings(hass, vtherm)
+    assert tr.settings.send_mode == "temperature" and tr.settings.temperature_targets == ("number.clim", "input_number.clim")
+    assert tr.settings.temperature_keepalive == 3.0
+    # Enregistrés dans le fichier, la liste en liste JSON.
+    await runtime.store.async_save_now()
+    record = hass_storage[STORAGE_KEY]["data"]["thermostats"][vtherm.unique_id]
+    assert record["send_mode"] == "temperature" and record["temperature_targets"] == ["number.clim", "input_number.clim"]
+    assert "send_mode" not in hass_storage[STORAGE_KEY]["data"]["central"]
+    # Refusés : une entité d'un autre type, une liste trop longue, ces réglages pour les réglages centraux.
+    from custom_components.vtherm_setpoint_curve.changes import ChangeError
+
+    for bad in ({"temperature_targets": ["sensor.salon"]}, {"temperature_targets": [f"number.n{i}" for i in range(21)]}, {"temperature_targets": "number.clim"}):
+        with pytest.raises(ChangeError):
+            runtime.async_change_settings(tr, bad)
+    with pytest.raises(ChangeError) as err:
+        runtime.async_change_settings(runtime.central, {"send_mode": "temperature"})
+    assert err.value.code == "not_for_central"
+    # Les entités des réglages centraux n'ont ni mode ni renvoi.
+    assert central_entity_id(hass, "select", "curve_send_mode") is None
+    assert central_entity_id(hass, "number", "curve_temperature_keepalive") is None
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_mode_follows_the_plugin_outdoor_sensor(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """L'entité extérieure choisie dans le plugin : VT ne la suit pas, la température corrigée si."""
+    vtherm, _ = await make_vtherm(hass)
+    hass.states.async_set("sensor.dehors", "8.0", {"unit_of_measurement": "°C"})
+    plugin = await add_plugin(hass, data={"outdoor_sensor": "sensor.dehors"})
+    await set_send_mode(hass, vtherm, "temperature")
+    await heat_at(hass, vtherm, 17.5)
+    before = float(corrected_state(hass, vtherm).state)
+    # Plus froid dehors : écart plus grand, décalage plus petit (courbe en S).
+    hass.states.async_set("sensor.dehors", "2.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    after = corrected_state(hass, vtherm)
+    assert after.attributes["outdoor_temperature"] == 2.0 and after.attributes["gap"] == 15.5
+    assert float(after.state) < before
+    # Plugin déchargé : plus d'abonnement (rien ne casse si le capteur change encore).
+    assert await hass.config_entries.async_unload(plugin.entry_id)
+    hass.states.async_set("sensor.dehors", "5.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_mode_dashboard(hass: HomeAssistant, hass_ws_client, fake_temp_sensor, fake_ext_temp_sensor):
+    vtherm, vt_entry = await make_vtherm(hass)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    uid = vt_entry.entry_id
+    client = await hass_ws_client(hass)
+    msg = await ws(client, type="vtherm_setpoint_curve/get")
+    snapshot = msg["result"]
+    thermostat = snapshot["thermostats"][uid]
+    assert thermostat["settings"]["send_mode"] == "setpoint" and thermostat["settings"]["temperature_targets"] == []
+    assert thermostat["corrected_entity"] == entity_id_of(hass, "sensor", vtherm, "curve_corrected_temperature")
+    assert thermostat["injection"]["value"] == 17.5 and thermostat["injection"]["attributes"]["status"] == "setpoint_mode"
+    assert snapshot["send_modes"] == ["setpoint", "temperature"] and snapshot["target_domains"] == ["number", "input_number"]
+    assert snapshot["limits"]["temperature_keepalive"] == {"min": 0.0, "max": 1440.0, "step": 1.0, "unit": "min"}
+    assert "send_mode" not in snapshot["central"]
+
+    # Aperçu en mode température : la consigne de VT, et la température corrigée.
+    msg = await ws(client, type="vtherm_setpoint_curve/preview", target=uid, changes={"send_mode": "temperature"})
+    marker = msg["result"]["markers"][0]
+    assert marker["send_mode"] == "temperature" and marker["sent"] == 17.5 and marker["held"] is False
+    assert marker["corrected"] == pytest.approx(17.5 + marker["final_offset"], abs=0.05) and marker["final_offset"] > 0
+    assert "unrounded" not in marker
+    # Mode consigne : la température réelle.
+    msg = await ws(client, type="vtherm_setpoint_curve/preview", target=uid, changes={})
+    marker = msg["result"]["markers"][0]
+    assert marker["send_mode"] == "setpoint" and marker["corrected"] == 17.5 and marker["sent"] == 16.5
+    # Aperçu des réglages centraux : chaque thermostat avec son propre mode.
+    await change(hass, vtherm, send_mode="temperature")
+    msg = await ws(client, type="vtherm_setpoint_curve/preview", target="central", changes={})
+    assert msg["result"]["markers"][0]["send_mode"] == "temperature"
+
+    # Enregistrement d'une liste ; une entité refusée l'est avec son nom.
+    msg = await ws(client, type="vtherm_setpoint_curve/save", target=uid, changes={"temperature_targets": ["number.clim_salon"]})
+    assert msg["result"]["ok"] is True
+    assert msg["result"]["snapshot"]["thermostats"][uid]["settings"]["temperature_targets"] == ["number.clim_salon"]
+    msg = await ws(client, type="vtherm_setpoint_curve/save", target=uid, changes={"temperature_targets": ["climate.salon"]})
+    assert msg["result"]["ok"] is False
+    assert msg["result"]["error"] == {
+        "code": "invalid_entity",
+        "field": "temperature_targets",
+        "details": {"entity": "climate.salon", "domains": "number, input_number"},
+    }
+    msg = await ws(client, type="vtherm_setpoint_curve/save", target="central", changes={"send_mode": "temperature"})
+    assert msg["result"]["ok"] is False and msg["result"]["error"]["code"] == "not_for_central"
+    await cleanup(hass, vtherm, plugin)
+

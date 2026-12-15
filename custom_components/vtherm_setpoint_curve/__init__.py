@@ -158,6 +158,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
+        # Plus d'abonnement ni de renvoi régulier (voir injection.py).
+        runtime.async_shutdown()
         hass.data.pop(DOMAIN, None)
         raise
 
@@ -280,8 +282,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # async_shutdown a annulé les envois en attente : on les redemande
             # (rien n'est envoyé si la consigne ne change pas).
             runtime.async_request_update()
-            # Elle a aussi annulé la vérification de sécurité : on la reprogramme.
+            # Elle a aussi annulé la vérification de sécurité, le suivi de la
+            # température extérieure et le renvoi régulier de la température
+            # corrigée : on les relance.
             runtime.async_schedule_attach_check(hass)
+            runtime.async_resume()
         return False
 
     try:

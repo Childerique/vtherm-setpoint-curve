@@ -14,13 +14,16 @@ Ce fichier ne dépend pas de Home Assistant.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
 from .algorithm import Settings
 from .const import (
+    ENTITY_LIST_FIELDS,
     FORMULA_FIELDS,
+    MAX_TEMPERATURE_TARGETS,
     NUMBER_PARAMS,
     SELECT_PARAMS,
     SWITCH_PARAMS,
@@ -37,6 +40,12 @@ ERROR_WRONG_TYPE = "wrong_type"
 ERROR_OUT_OF_RANGE = "value_out_of_range"
 ERROR_TOO_LONG = "text_too_long"
 ERROR_NOT_FOR_CENTRAL = "not_for_central"
+ERROR_INVALID_ENTITY = "invalid_entity"
+ERROR_TOO_MANY_ENTITIES = "too_many_entities"
+
+#: Un identifiant d'entité de Home Assistant : « domaine.nom », en minuscules,
+#: chiffres et _ (par exemple number.clim_salon_temperature).
+_ENTITY_ID = re.compile(r"^([a-z0-9_]+)\.[a-z0-9_]+$")
 
 _NUMBERS = {p.field: p for p in NUMBER_PARAMS}
 _BOOLEANS = {p.field for p in SWITCH_PARAMS}
@@ -87,7 +96,34 @@ def _check_value(name: str, value: Any) -> Any:
         if len(value) > _TEXTS[name]:
             raise ChangeError(ERROR_TOO_LONG, name, {"max": _TEXTS[name]})
         return value
+    if name in ENTITY_LIST_FIELDS:
+        return entity_list(name, value)
     raise ChangeError(ERROR_UNKNOWN_FIELD, name)
+
+
+def entity_list(name: str, value: Any) -> tuple[str, ...]:
+    """Une liste d'entités vérifiée (sans doublon, dans l'ordre), ou ChangeError.
+
+    Chaque entité doit être d'un des types acceptés pour ce réglage
+    (ENTITY_LIST_FIELDS) : pour la température corrigée, number ou
+    input_number. Une entité qui n'existe pas (encore) est acceptée : elle peut
+    apparaître plus tard (appareil ESPHome pas encore démarré...) ; le plugin
+    le signale dans le journal au moment de l'envoi.
+    """
+    if not isinstance(value, (list, tuple)) or not all(isinstance(item, str) for item in value):
+        raise ChangeError(ERROR_WRONG_TYPE, name)
+    domains = ENTITY_LIST_FIELDS[name]
+    result: list[str] = []
+    for item in value:
+        entity_id = item.strip()
+        match = _ENTITY_ID.match(entity_id)
+        if match is None or match.group(1) not in domains:
+            raise ChangeError(ERROR_INVALID_ENTITY, name, {"entity": entity_id, "domains": ", ".join(domains)})
+        if entity_id not in result:
+            result.append(entity_id)
+    if len(result) > MAX_TEMPERATURE_TARGETS:
+        raise ChangeError(ERROR_TOO_MANY_ENTITIES, name, {"max": MAX_TEMPERATURE_TARGETS})
+    return tuple(result)
 
 
 def curve_change_error(settings: Settings) -> ChangeError | None:
@@ -154,7 +190,9 @@ def apply_changes(
     base = settings
     leaving_central = not central and settings.use_central and values.get("use_central") is False
     if leaving_central and central_settings is not None:
-        base = replace(central_settings, enabled=settings.enabled, use_central=False)
+        # Copie des réglages centraux, avec les réglages propres au thermostat
+        # (interrupteur « Courbe de consigne », mode d'action...).
+        base = replace(central_settings, **{**settings.own_values(), "use_central": False})
     new = replace(base, **values)
 
     if central or not new.use_central:

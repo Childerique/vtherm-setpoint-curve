@@ -64,7 +64,7 @@ export const en = {
   "section.rounding": "Rounding",
   "field.hysteresis.label": "Rounding hysteresis",
   "field.hysteresis.helper":
-    "Avoids sending setpoint changes to the air conditioner too often, which would start it up for nothing. The setpoint is rounded to the step of the air conditioner; the previous value is kept until the computed value goes this far beyond the middle between two steps. 0 = no hysteresis (plain rounding).",
+    "Avoids sending setpoint changes to the air conditioner too often, which would start it up for nothing. The setpoint is rounded to the step of the air conditioner; the previous value is kept until the computed value goes this far beyond the middle between two steps. 0 = no hysteresis (plain rounding). Setpoint mode only.",
 
   // Correction intérieure
   "section.indoor": "Indoor correction",
@@ -128,6 +128,8 @@ export const en = {
   "now.outdoor_forced": "Outdoor temperature imposed in the plugin options.",
   "now.per_device":
     "Received by each air conditioner: {values}. They do not have the same step or range: the plugin chooses its value for the first one.",
+  "now.corrected": "Room temperature sent: {value} °C (real: {room} °C).",
+  "now.real": "Room temperature sent: {value} °C (the real one).",
   "status.ok": "Curve applied",
   "status.waiting": "Waiting for a first computation",
   "status.disabled": "Curve turned off for this thermostat",
@@ -135,6 +137,7 @@ export const en = {
   "status.no_outdoor_temperature": "No outdoor temperature",
   "status.invalid_curve": "The curve cannot be computed: Versatile Thermostat sends its own setpoint",
   "status.device_change": "Change made on the air conditioner, copied as it is",
+  "status.temperature_mode": "Setpoint unchanged: the shift is applied to the room temperature sent",
   "status.unknown": "Unknown state",
 
   // Aide des formules
@@ -197,6 +200,8 @@ export const en = {
   "error.value_out_of_range": "The value must be between {min} and {max}.",
   "error.text_too_long": "At most {max} characters.",
   "error.not_for_central": "This setting only exists for a thermostat.",
+  "error.invalid_entity": "“{entity}” is not a {domains} entity.",
+  "error.too_many_entities": "At most {max} entities.",
   "error.curve_not_finite": "The curve needs numbers.",
   "error.curve_same_gap": "The two points have the same gap: the gaps must be different.",
   "error.curve_offset_range": "Each shift must be between 0 and the maximum shift ({max_offset} °C).",
@@ -252,7 +257,7 @@ export const en = {
   "table.thermostat": "Thermostat",
   "table.group.temperatures": "Temperatures (°C)",
   "table.group.calculation": "Calculation",
-  "table.group.result": "Setpoint sent (°C)",
+  "table.group.result": "Sent to the air conditioner (°C)",
   "table.setpoint": "Requested",
   "table.room": "Room",
   "table.outdoor": "Outdoor",
@@ -262,11 +267,14 @@ export const en = {
   "table.indoor_gap": "Indoor gap",
   "table.final": "Shift",
   "table.unrounded": "Before rounding",
-  "table.sent": "Sent",
+  "table.sent": "Setpoint",
+  "table.sent_room": "Room",
   "table.off": "off",
   "table.none": "—",
   "table.sign_note": "Shifts: − subtracted from the setpoint (heating), + added (cooling). Gaps and shifts in °C.",
   "table.held_note": "* kept by the rounding hysteresis",
+  "table.temperature_note":
+    "Temperature mode: the setpoint is not changed; the shift is added to the room temperature sent (heating) or subtracted from it (cooling).",
 
   // Page « Courbes de consigne »
 
@@ -276,6 +284,33 @@ export const en = {
   "widget.detail": "Gap {gap} °C · shift {offset} °C",
   "widget.central": "Central settings",
   "widget.own": "Own settings",
+  "widget.corrected": "Room sent {value} °C",
+
+  // Paramètres avancés (0.9) : décaler la consigne ou injecter une température
+  "advanced.title": "Advanced settings",
+  "advanced.show": "Show the advanced settings",
+  "advanced.hide": "Hide the advanced settings",
+  "advanced.help.principle":
+    "By default, the plugin shifts the setpoint sent to the air conditioner. With “Inject a corrected room temperature”, the setpoint is left alone: the air conditioner receives instead a corrected room temperature (room + shift when heating, room − shift when cooling), which it uses in place of its own measurement. The effect is the same as with the shifted setpoint.",
+  "advanced.help.how":
+    "Two ways to pass it to the air conditioner, which can be combined: the device subscribes to the sensor {entity} (ESPHome: a sensor with platform: homeassistant); or the plugin writes the value into the number or input_number entities chosen below, each time it changes.",
+  "advanced.help.real":
+    "In setpoint mode, or when the correction does not apply (curve turned off, thermostat off…), the real room temperature is sent: you can switch modes without rewiring anything.",
+  "advanced.help.keepalive":
+    "The resend is for air conditioners that go back to their own sensor when they receive nothing for a while. It does not reach a device subscribed to the sensor: Home Assistant only passes on changes; set the resend up in the device itself (ESPHome: an interval block).",
+  "advanced.help.vt_sync":
+    "If “Synchronize device temperature” is turned on in Versatile Thermostat for this thermostat, turn it off: it would write into the same kind of entity.",
+  "advanced.sensor_name": "“Curve corrected temperature”",
+  "field.send_mode.label": "Action on the air conditioner",
+  "send_mode.setpoint": "Shift the setpoint",
+  "send_mode.temperature": "Inject a corrected room temperature",
+  "send_mode.setpoint.helper": "The setpoint sent to the air conditioner is shifted (default).",
+  "send_mode.temperature.helper":
+    "The setpoint is not changed. Temperature rounded to 0.1.",
+  "field.temperature_targets.label": "Entities to update",
+  "field.temperature_targets.helper": "number or input_number entities that pass the room temperature to the air conditioner.",
+  "field.temperature_keepalive.label": "Resend every",
+  "field.temperature_keepalive.helper": "Writes the value again into these entities every N minutes, even unchanged. 0: off.",
 } as const;
 
 const fr = {
@@ -327,7 +362,7 @@ const fr = {
   "section.rounding": "Arrondi",
   "field.hysteresis.label": "Hystérésis d'arrondi",
   "field.hysteresis.helper":
-    "Évite d'envoyer trop souvent des changements de consigne au climatiseur, qui le mettraient en route pour rien. La consigne est arrondie au pas du climatiseur ; l'ancienne valeur est gardée tant que la valeur calculée ne dépasse pas le milieu entre deux pas d'au moins cette quantité. 0 = pas d'hystérésis (arrondi simple).",
+    "Évite d'envoyer trop souvent des changements de consigne au climatiseur, qui le mettraient en route pour rien. La consigne est arrondie au pas du climatiseur ; l'ancienne valeur est gardée tant que la valeur calculée ne dépasse pas le milieu entre deux pas d'au moins cette quantité. 0 = pas d'hystérésis (arrondi simple). Mode consigne uniquement.",
 
   "section.indoor": "Correction intérieure",
   "field.indoor_enabled.label": "Corriger avec la température de la pièce",
@@ -388,6 +423,8 @@ const fr = {
   "now.outdoor_forced": "Température extérieure imposée dans les options du plugin.",
   "now.per_device":
     "Reçu par chaque climatiseur : {values}. Ils n'ont pas le même pas ou la même plage : le plugin choisit sa valeur pour le premier.",
+  "now.corrected": "Température de pièce envoyée : {value} °C (réelle : {room} °C).",
+  "now.real": "Température de pièce envoyée : {value} °C (la réelle).",
   "status.ok": "Courbe appliquée",
   "status.waiting": "En attente d'un premier calcul",
   "status.disabled": "Courbe éteinte pour ce thermostat",
@@ -395,6 +432,7 @@ const fr = {
   "status.no_outdoor_temperature": "Pas de température extérieure",
   "status.invalid_curve": "La courbe ne se calcule pas : Versatile Thermostat envoie sa propre consigne",
   "status.device_change": "Changement fait sur le climatiseur, recopié tel quel",
+  "status.temperature_mode": "Consigne non modifiée : le décalage est appliqué à la température de pièce envoyée",
   "status.unknown": "État inconnu",
 
   "help.title": "Aide sur les formules",
@@ -454,6 +492,8 @@ const fr = {
   "error.value_out_of_range": "La valeur doit être entre {min} et {max}.",
   "error.text_too_long": "Au plus {max} caractères.",
   "error.not_for_central": "Ce réglage n'existe que pour un thermostat.",
+  "error.invalid_entity": "« {entity} » n'est pas une entité {domains}.",
+  "error.too_many_entities": "Au plus {max} entités.",
   "error.curve_not_finite": "La courbe a besoin de nombres.",
   "error.curve_same_gap": "Les deux points ont le même écart : les écarts doivent être différents.",
   "error.curve_offset_range": "Chaque décalage doit être compris entre 0 et le décalage maximal ({max_offset} °C).",
@@ -506,7 +546,7 @@ const fr = {
   "table.thermostat": "Thermostat",
   "table.group.temperatures": "Températures (°C)",
   "table.group.calculation": "Calcul",
-  "table.group.result": "Consigne envoyée (°C)",
+  "table.group.result": "Envoyé au climatiseur (°C)",
   "table.setpoint": "Demandée",
   "table.room": "Pièce",
   "table.outdoor": "Extérieur",
@@ -516,11 +556,14 @@ const fr = {
   "table.indoor_gap": "Écart int.",
   "table.final": "Décalage",
   "table.unrounded": "Avant arrondi",
-  "table.sent": "Envoyée",
+  "table.sent": "Consigne",
+  "table.sent_room": "Pièce",
   "table.off": "éteinte",
   "table.none": "—",
   "table.sign_note": "Décalages : − retiré de la consigne (chauffage), + ajouté (clim). Écarts et décalages en °C.",
   "table.held_note": "* gardée par l'hystérésis d'arrondi",
+  "table.temperature_note":
+    "Mode température : la consigne n'est pas modifiée ; le décalage s'ajoute à la température de pièce envoyée (chauffage) ou s'en retire (clim).",
 
 
   "widget.title": "Courbe de consigne",
@@ -528,6 +571,32 @@ const fr = {
   "widget.detail": "Écart {gap} °C · décalage {offset} °C",
   "widget.central": "Réglages centraux",
   "widget.own": "Réglages propres",
+  "widget.corrected": "Pièce envoyée {value} °C",
+
+  "advanced.title": "Paramètres avancés",
+  "advanced.show": "Afficher les paramètres avancés",
+  "advanced.hide": "Masquer les paramètres avancés",
+  "advanced.help.principle":
+    "Par défaut, le plugin décale la consigne envoyée au climatiseur. Avec « Injecter une température de pièce corrigée », la consigne n'est plus modifiée : le climatiseur reçoit à la place une température de pièce corrigée (pièce + décalage en chauffage, pièce − décalage en clim), qu'il utilise au lieu de sa propre mesure. L'effet est le même qu'avec la consigne décalée.",
+  "advanced.help.how":
+    "Deux façons de la transmettre au climatiseur, à combiner si besoin : l'appareil s'abonne au capteur {entity} (ESPHome : un sensor avec platform: homeassistant) ; ou le plugin écrit la valeur dans les entités number ou input_number choisies ci-dessous, à chaque changement.",
+  "advanced.help.real":
+    "En mode consigne, ou quand la correction ne s'applique pas (courbe éteinte, thermostat arrêté…), c'est la température réelle de la pièce qui est envoyée : on peut changer de mode sans rien rebrancher.",
+  "advanced.help.keepalive":
+    "Le renvoi régulier sert aux climatiseurs qui reviennent à leur propre capteur s'ils ne reçoivent plus rien pendant un moment. Il n'atteint pas un appareil abonné au capteur : Home Assistant ne lui transmet que les changements ; prévois alors le renvoi dans l'appareil lui-même (ESPHome : un bloc interval).",
+  "advanced.help.vt_sync":
+    "Si la « Synchronisation de la température de l'appareil » de Versatile Thermostat est activée pour ce thermostat, désactive-la : elle écrirait elle aussi dans ce genre d'entité.",
+  "advanced.sensor_name": "« Courbe température corrigée »",
+  "field.send_mode.label": "Action sur le climatiseur",
+  "send_mode.setpoint": "Décaler la consigne",
+  "send_mode.temperature": "Injecter une température de pièce corrigée",
+  "send_mode.setpoint.helper": "La consigne envoyée au climatiseur est décalée (par défaut).",
+  "send_mode.temperature.helper":
+    "La consigne n'est pas modifiée. Température arrondie à 0,1.",
+  "field.temperature_targets.label": "Entités à mettre à jour",
+  "field.temperature_targets.helper": "Entités number ou input_number qui transmettent la température de la pièce au climatiseur.",
+  "field.temperature_keepalive.label": "Renvoi régulier",
+  "field.temperature_keepalive.helper": "Réécrit la valeur dans ces entités toutes les N minutes, même inchangée. 0 : désactivé.",
 } as const satisfies CompleteCatalog<typeof en>;
 
 export const translations = defineTranslations(en, { fr });

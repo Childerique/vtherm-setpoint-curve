@@ -1,12 +1,14 @@
-"""La liste de choix du plugin (entité « select ») : le type de courbe.
+"""Les listes de choix du plugin (entités « select »).
 
-- « Droite » : la droite qui passe par les deux points (par défaut) ;
-- « Logistique » : la courbe en S du premier calcul du plugin ;
-- « Formule » : la formule saisie dans l'entité « Formule ».
+- le type de la courbe extérieure, et celui de la courbe du facteur intérieur :
+  « Courbe en S » (par défaut pour la courbe extérieure), « Droite » ou
+  « Formule » (la formule saisie dans l'entité « formule » correspondante) ;
+- depuis la 0.9, le mode d'action d'un thermostat : décaler la consigne, ou
+  injecter une température corrigée (voir injection.py). Ce choix est propre
+  au thermostat : il n'existe pas dans les réglages centraux.
 
-Une entité pour les réglages centraux et une par thermostat. Le nom de chaque
-choix vient des traductions (translations/fr.json, rubrique entity → select →
-curve_type → state).
+Le nom de chaque choix vient des traductions (translations/fr.json, rubrique
+entity → select → <clé> → state).
 """
 
 from __future__ import annotations
@@ -42,7 +44,11 @@ def _build_entities(
     device: dr.DeviceEntry,
 ) -> list[CurveSelect]:
     """Les listes de choix d'un ensemble de réglages."""
-    return [CurveSelect(runtime, target, device, param) for param in SELECT_PARAMS]
+    return [
+        CurveSelect(runtime, target, device, param)
+        for param in SELECT_PARAMS
+        if not (target.is_central and param.thermostat_only)
+    ]
 
 
 class CurveSelect(CurveEntity, SelectEntity):
@@ -59,6 +65,9 @@ class CurveSelect(CurveEntity, SelectEntity):
     ) -> None:
         super().__init__(runtime, target, device, param.key)
         self._param = param
+        # Le mode d'action reste réglable même quand le thermostat suit les
+        # réglages centraux (voir entity.py).
+        self._follows_central = not param.thermostat_only
         self._attr_icon = param.icon
         self._attr_options = list(param.options)
 

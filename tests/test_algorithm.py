@@ -14,6 +14,7 @@ from custom_components.vtherm_setpoint_curve.algorithm import (
     SendPath,
     Settings,
     compute,
+    corrected_temperature,
     indoor_factor,
     pick_with_hysteresis,
     reachable_values,
@@ -201,6 +202,15 @@ def test_with_central():
     effective = own.with_central(central)
     assert effective.enabled is False and effective.use_central is True
     assert effective.gap_1 == 12 and effective.curve_type == CURVE_FORMULA and effective.hysteresis == central.hysteresis
+
+
+def test_with_central_keeps_the_thermostat_own_settings():
+    """Depuis la 0.9 : le mode d'action, les entités et le renvoi restent propres au thermostat."""
+    own = Settings(send_mode="temperature", temperature_targets=("number.clim",), temperature_keepalive=5.0)
+    central = Settings(gap_1=12)
+    effective = own.with_central(central)
+    assert effective.send_mode == "temperature" and effective.temperature_targets == ("number.clim",)
+    assert effective.temperature_keepalive == 5.0 and effective.gap_1 == 12
 
 
 # --- ce que VT fait après le plugin ------------------------------------------------
@@ -708,3 +718,91 @@ def test_line_with_extreme_slope_is_refused_by_apply_changes():
             central=True,
         )
     assert err.value.code == "curve_same_gap"
+
+
+# --- mode « température » (0.9) ------------------------------------------------------
+
+
+def test_corrected_temperature_heat_and_cool():
+    """Chauffage : pièce + décalage ; clim : pièce − décalage (l'inverse de la consigne)."""
+    settings = Settings(curve_type=CURVE_LINE, max_offset=10)  # écart 5 → décalage 1,5
+    heat = corrected_temperature(settings, HEAT, 20.0, 15.0, 19.0)
+    assert heat.gap == 5 and heat.offset == pytest.approx(1.5) and heat.value == 20.5
+    cool = corrected_temperature(settings, COOL, 24.0, 29.0, 25.0)
+    assert cool.gap == 5 and cool.offset == pytest.approx(1.5) and cool.value == 23.5
+    # Arrondi à 0,1.
+    assert corrected_temperature(settings, HEAT, 20.0, 15.0, 19.04).value == 20.5
+
+
+@pytest.mark.parametrize("mode", [HEAT, COOL])
+@pytest.mark.parametrize("room", [17.3, 20.0, 22.9])
+def test_corrected_temperature_gives_the_same_gap_as_the_shifted_setpoint(mode, room):
+    """Le climatiseur voit le même écart (consigne − « sa » température) dans les deux modes.
+
+    Sans arrondi ni bornes, avec la correction intérieure : consigne décalée −
+    pièce = consigne − température corrigée (au 0,1 près).
+    """
+    settings = Settings(curve_type=CURVE_LINE, max_offset=10, hysteresis=0, indoor_enabled=True, factor_max=1.5)
+    setpoint, outdoor = (20.0, 12.0) if mode == HEAT else (24.0, 31.0)
+    path = SendPath(regulation_step=0.01, device_step=0.01, device_min=None, device_max=None)
+    shifted = compute(settings, Inputs(mode, setpoint, setpoint, outdoor, room, path)).unrounded
+    injected = corrected_temperature(settings, mode, setpoint, outdoor, room)
+    assert shifted - room == pytest.approx(setpoint - injected.value, abs=0.051)
+
+
+def test_corrected_temperature_in_fahrenheit():
+    """Les réglages en °C : avec HA en °F, le décalage est converti (× 1,8)."""
+    settings = Settings(curve_type=CURVE_LINE, max_offset=10)
+    celsius = corrected_temperature(settings, HEAT, 20.0, 15.0, 19.0)
+    fahrenheit = corrected_temperature(settings, HEAT, 68.0, 59.0, 66.2, scale=1.8)
+    assert fahrenheit.value == pytest.approx(celsius.value * 1.8 + 32, abs=0.05)
+
+
+def test_corrected_temperature_curve_error():
+    with pytest.raises(CurveError):
+        corrected_temperature(Settings(curve_type=CURVE_FORMULA, formula="1 / (x - 5)"), HEAT, 20.0, 15.0, 19.0)
+
+
+def test_entity_lists():
+    """La liste des entités qui reçoivent la température : vérifiée, sans doublon."""
+    from custom_components.vtherm_setpoint_curve.changes import ChangeError, apply_changes, entity_list
+
+    assert entity_list("temperature_targets", ["number.a", " input_number.b ", "number.a"]) == ("number.a", "input_number.b")
+    assert entity_list("temperature_targets", []) == ()
+    for bad, code in (
+        ("number.a", "wrong_type"),
+        ([1], "wrong_type"),
+        (["sensor.a"], "invalid_entity"),
+        (["number"], "invalid_entity"),
+        (["Number.A"], "invalid_entity"),
+        ([f"number.n{i}" for i in range(21)], "too_many_entities"),
+    ):
+        with pytest.raises(ChangeError) as err:
+            entity_list("temperature_targets", bad)
+        assert err.value.code == code
+    # Ces réglages n'existent pas pour les réglages centraux.
+    for field, value in (("send_mode", "temperature"), ("temperature_targets", []), ("temperature_keepalive", 5)):
+        with pytest.raises(ChangeError) as err:
+            apply_changes(Settings(), {field: value}, central=True)
+        assert err.value.code == "not_for_central"
+    # Un thermostat qui quitte les réglages centraux garde les siens.
+    own = Settings(send_mode="temperature", temperature_targets=("number.a",))
+    new = apply_changes(own, {"use_central": False}, central=False, central_settings=Settings(gap_1=12))
+    assert new.send_mode == "temperature" and new.temperature_targets == ("number.a",) and new.gap_1 == 12
+    with pytest.raises(ChangeError):
+        apply_changes(own, {"send_mode": "other"}, central=False)
+    with pytest.raises(ChangeError):
+        apply_changes(own, {"temperature_keepalive": 1441}, central=False)
+
+
+def test_entity_lists_read_from_the_file():
+    from custom_components.vtherm_setpoint_curve.storage import settings_from_record
+
+    base = Settings()
+    assert settings_from_record({"temperature_targets": ["number.a", "input_number.b"]}, base).temperature_targets == ("number.a", "input_number.b")
+    # Une liste abîmée est ignorée en entier ; un fichier d'avant la 0.9 n'en a pas.
+    assert settings_from_record({"temperature_targets": ["number.a", "sensor.b"]}, base).temperature_targets == ()
+    assert settings_from_record({"temperature_targets": "number.a"}, base).temperature_targets == ()
+    old = settings_from_record({"gap_1": 12.0}, base)
+    assert old.send_mode == "setpoint" and old.temperature_keepalive == 0.0 and old.temperature_targets == ()
+

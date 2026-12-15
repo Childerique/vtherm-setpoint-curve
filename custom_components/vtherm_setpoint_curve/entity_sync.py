@@ -29,6 +29,7 @@ from homeassistant.helpers.event import async_call_later
 from .algorithm import Settings
 from .const import (
     CENTRAL_UID,
+    CORRECTED_SENSOR_KEY,
     DOMAIN,
     NUMBER_PARAMS,
     PLATFORMS,
@@ -57,7 +58,7 @@ _KEYS_BY_PLATFORM: dict[Platform, tuple[str, ...]] = {
     Platform.SWITCH: tuple(p.key for p in SWITCH_PARAMS),
     Platform.SELECT: tuple(p.key for p in SELECT_PARAMS),
     Platform.TEXT: tuple(p.key for p in TEXT_PARAMS),
-    Platform.SENSOR: (SENSOR_KEY,),
+    Platform.SENSOR: (SENSOR_KEY, CORRECTED_SENSOR_KEY),
 }
 
 
@@ -147,6 +148,9 @@ class EntitySyncMixin:
             self.thermostats[uid] = thermostat_runtime
             for add_entities, builder in self._platforms.values():
                 add_entities(builder(self, thermostat_runtime, device))
+            # Température corrigée (voir injection.py) : premier calcul, et
+            # renvoi régulier s'il est demandé.
+            self.async_injection_settings_changed(thermostat_runtime)
             _LOGGER.info("%s : entités de la courbe de consigne ajoutées", info.title)
 
     def _central_device(self) -> dr.DeviceEntry:
@@ -240,7 +244,7 @@ class EntitySyncMixin:
         # de bord. Leurs réglages restent enregistrés ; réactivé, le VTherm
         # repart de ces réglages (voir _sync_once).
         for uid in [uid for uid in self.thermostats if uid not in known or known[uid].disabled]:
-            del self.thermostats[uid]
+            self.thermostats.pop(uid).stop_injection()
             self._pending.discard(uid)
 
     @callback

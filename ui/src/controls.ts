@@ -252,6 +252,62 @@ export function selectField(
   </div>`;
 }
 
+/**
+ * Une liste d'entités, choisies parmi certains types (domains : « number »,
+ * « input_number »...). Avec Home Assistant : son sélecteur d'entités ; sinon
+ * une case de texte, les identifiants séparés par des virgules.
+ */
+export function entityListField(
+  options: Common & {
+    readonly value: readonly string[];
+    readonly domains: readonly string[];
+    readonly onChange: (value: string[]) => void;
+  },
+): TemplateResult {
+  const { hass, key, label, helper, disabled, error, value, domains, onChange } = options;
+  if (isDefined("ha-selector")) {
+    const selector = selectorOf({ type: "entity_list", key, domains, reorder: false });
+    return html`<div class="field" data-key=${key}>
+      <ha-selector
+        .hass=${hass}
+        .selector=${selector}
+        .value=${[...value]}
+        .label=${label}
+        .helper=${helper}
+        .disabled=${disabled}
+        .required=${false}
+        @value-changed=${(event: CustomEvent<{ value: unknown }>) => onChange(toList(event.detail?.value))}
+      ></ha-selector>
+      ${renderError(error)}
+    </div>`;
+  }
+  return html`<div class="field" data-key=${key}>
+    <label class="plain-label" for=${key}>${label}</label>
+    <input
+      class="plain-input"
+      id=${key}
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder=${domains.map((domain) => `${domain}.…`).join(", ")}
+      .value=${value.join(", ")}
+      ?disabled=${disabled}
+      @change=${(event: Event) => onChange(toList((event.target as HTMLInputElement).value))}
+    />
+    ${helper === undefined ? nothing : html`<div class="helper">${helper}</div>`} ${renderError(error)}
+  </div>`;
+}
+
+/**
+ * Une liste d'identifiants d'entités : celle du sélecteur, ou un texte où ils
+ * sont séparés par des virgules, des points-virgules ou des espaces. Les vides
+ * sont retirés.
+ */
+export function toList(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\s,;]+/) : [];
+  return items.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter((item) => item !== "");
+}
+
 /** Un interrupteur, avec son nom et son explication à gauche. */
 export function switchField(
   options: Omit<Common, "hass"> & { readonly checked: boolean; readonly onChange: (value: boolean) => void },

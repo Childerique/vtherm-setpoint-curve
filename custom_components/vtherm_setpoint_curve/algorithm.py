@@ -26,6 +26,10 @@ Les étapes, dans l'ordre :
    variation de la température extérieure, ce qui le mettrait en route pour
    rien. Une hystérésis de 0 la désactive (arrondi simple). Ainsi la
    valeur affichée par le plugin est toujours celle que reçoit le climatiseur.
+
+Depuis la 0.9, un thermostat peut aussi être en mode « température » : la
+consigne n'est plus modifiée, et les étapes 1 à 3 donnent à la place une
+température de pièce corrigée (voir corrected_temperature et injection.py).
 """
 
 from __future__ import annotations
@@ -33,8 +37,10 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from typing import Any
 
 from .const import (
+    CORRECTED_TEMPERATURE_DECIMALS,
     DEFAULT_CURVE_TYPE,
     DEFAULT_ENABLED,
     DEFAULT_FACTOR_MAX,
@@ -50,7 +56,10 @@ from .const import (
     DEFAULT_MAX_OFFSET,
     DEFAULT_OFFSET_1,
     DEFAULT_OFFSET_2,
+    DEFAULT_SEND_MODE,
+    DEFAULT_TEMPERATURE_KEEPALIVE,
     DEFAULT_USE_CENTRAL,
+    THERMOSTAT_ONLY_FIELDS,
 )
 from .curve import (
     CURVE_FORMULA,
@@ -85,9 +94,11 @@ class Settings:
     """Les réglages de la courbe (une entité Home Assistant par réglage).
 
     Le même objet sert pour les réglages centraux et pour ceux d'un thermostat.
-    « enabled » et « use_central » n'ont de sens que pour un thermostat : ils
-    restent toujours propres au thermostat, même quand il suit les réglages
-    centraux (voir with_central).
+    « enabled », « use_central » et les trois réglages du mode d'action
+    (« send_mode », « temperature_targets », « temperature_keepalive ») n'ont
+    de sens que pour un thermostat : ils restent toujours propres au
+    thermostat, même quand il suit les réglages centraux (voir with_central et
+    const.THERMOSTAT_ONLY_FIELDS).
 
     « frozen » : l'objet ne se modifie pas, on en crée un nouveau à chaque
     changement (avec dataclasses.replace). Cela évite qu'un calcul en cours voie
@@ -110,10 +121,20 @@ class Settings:
     factor_min: float = DEFAULT_FACTOR_MIN  # facteur minimal de la correction
     factor_max: float = DEFAULT_FACTOR_MAX  # facteur maximal de la correction
     indoor_formula: str = DEFAULT_INDOOR_FORMULA  # formule du facteur (type "formula")
+    # Depuis la 0.9 (propres au thermostat, voir const.py) :
+    send_mode: str = DEFAULT_SEND_MODE  # "setpoint" (décaler la consigne) ou "temperature" (injecter)
+    # Les entités (number, input_number) qui reçoivent la température corrigée.
+    # Un tuple plutôt qu'une liste : l'objet ne se modifie pas (« frozen »).
+    temperature_targets: tuple[str, ...] = ()
+    temperature_keepalive: float = DEFAULT_TEMPERATURE_KEEPALIVE  # renvoi régulier (minutes, 0 = désactivé)
+
+    def own_values(self) -> dict[str, Any]:
+        """Les réglages propres au thermostat (jamais repris des réglages centraux)."""
+        return {name: getattr(self, name) for name in THERMOSTAT_ONLY_FIELDS}
 
     def with_central(self, central: Settings) -> Settings:
-        """Les réglages centraux, avec les deux interrupteurs propres à ce thermostat."""
-        return replace(central, enabled=self.enabled, use_central=True)
+        """Les réglages centraux, avec les réglages propres à ce thermostat."""
+        return replace(central, **{**self.own_values(), "use_central": True})
 
     def curve(self) -> Curve:
         """Construit la courbe choisie. Lève CurveError si les réglages sont incohérents."""
@@ -494,3 +515,55 @@ def compute(settings: Settings, inputs: Inputs, previous: float | None = None) -
         held_by_hysteresis=held,
         received=vt_send_transform(returned, inputs.path),
     )
+
+
+# ---------------------------------------------------------------------------
+# Mode « température » (depuis la 0.9)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Correction:
+    """La température de pièce corrigée, avec les étapes du calcul (unité de HA)."""
+
+    gap: float  # écart (consigne − extérieur en chauffage)
+    curve_offset: float  # décalage donné par la courbe
+    indoor_factor: float  # facteur de la correction intérieure (1 si désactivée)
+    offset: float  # décalage après correction (toujours ≥ 0)
+    value: float  # température corrigée, arrondie à CORRECTED_TEMPERATURE_DECIMALS
+
+
+def corrected_temperature(
+    settings: Settings,
+    mode: str,
+    setpoint: float,
+    outdoor: float,
+    indoor: float,
+    scale: float = 1.0,
+) -> Correction:
+    """La température de la pièce à envoyer au climatiseur à la place de sa mesure.
+
+    Mêmes étapes 1 à 3 que compute (écart, courbe, correction intérieure) ;
+    le décalage est ensuite appliqué à la température de la pièce, dans le sens
+    inverse de la consigne :
+    - chauffage : consigne décalée = consigne − décalage ; à la place, on fait
+      croire au climatiseur que la pièce est plus chaude : pièce + décalage ;
+    - clim : consigne + décalage ; à la place, pièce − décalage.
+    Dans les deux cas, l'écart que voit le climatiseur entre sa consigne et
+    « sa » température est le même qu'avec la consigne décalée.
+
+    Exemple (chauffage, consigne 20, décalage 1) : pièce à 19 → 20 envoyé. Le
+    climatiseur, réglé à 20, croit la consigne atteinte, comme s'il avait reçu
+    une consigne de 19 avec une pièce à 19.
+
+    Pas d'arrondi au pas du climatiseur ni d'hystérésis : c'est une mesure,
+    pas une consigne. La valeur est seulement arrondie à 0,1.
+
+    Lève CurveError si la courbe (ou celle du facteur) ne peut pas être calculée.
+    """
+    gap = gap_for(mode, setpoint, outdoor)
+    curve_offset = settings.curve()(gap / scale) * scale
+    factor = indoor_factor(settings, mode, setpoint, indoor, scale)
+    offset = curve_offset * factor
+    value = indoor + offset if mode == HEAT else indoor - offset
+    return Correction(gap, curve_offset, factor, offset, round(value, CORRECTED_TEMPERATURE_DECIMALS))
