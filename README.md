@@ -298,8 +298,13 @@ VTherm arrêté, pas de température extérieure, courbe invalide…), c'est la 
 pièce qui part par ces deux chemins : on peut changer de mode sans rien rebrancher.
 
 Si le capteur de la pièce devient indisponible, VT garde la dernière température reçue (il ne met
-jamais un VTherm over_climate en mode sécurité) : la température envoyée est calculée à partir de
-cette dernière mesure tant qu'aucune nouvelle n'arrive.
+jamais un VTherm over_climate en mode sécurité). Le plugin compare donc l'âge de cette mesure au
+**délai de sécurité réglé dans VT** (60 min par défaut) : au-delà, il n'envoie plus rien (statut
+« Pas de mesure de la pièce… », capteur à « inconnu », plus de renvoi régulier), pour qu'un
+climatiseur qui sait le faire revienne à son propre capteur. Les entités de la liste gardent la
+dernière valeur écrite. L'envoi reprend dès qu'une mesure arrive. Un capteur qui n'envoie sa mesure
+que lorsqu'elle change peut rester silencieux plus longtemps quand la température est stable :
+allonge alors le délai de sécurité dans VT.
 
 Une valeur n'est renvoyée que si la valeur **écrite** change (après conversion et bornes) : une
 température toujours ramenée à la même borne ne part qu'une fois. Pour chaque entité, un seul envoi

@@ -278,7 +278,8 @@
               "waiting": "Waiting for the setpoint: real temperature",
               "no_outdoor_temperature": "No outdoor temperature: real temperature",
               "invalid_curve": "Invalid curve: real temperature",
-              "no_room_temperature": "Room temperature unknown"
+              "no_room_temperature": "Room temperature unknown",
+              "stale_room_temperature": "No room measurement within the VT safety delay: nothing is sent"
             }
           },
           "hvac_mode": {
@@ -301,6 +302,12 @@
           },
           "indoor_temperature": {
             "name": "Real room temperature"
+          },
+          "room_measured_at": {
+            "name": "Last room measurement"
+          },
+          "stale_after_min": {
+            "name": "VT safety delay (min)"
           },
           "send_mode": {
             "name": "Action mode",

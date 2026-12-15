@@ -2223,6 +2223,39 @@ async def test_temperature_one_write_at_a_time_and_last_value_wins(hass: HomeAss
     await cleanup(hass, vtherm, plugin)
 
 
+async def test_temperature_not_sent_when_room_measure_is_too_old(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Plus de mesure de la pièce depuis le délai de sécurité de VT : plus rien n'est envoyé, renvoi régulier compris."""
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["input_number.clim_temp"], temperature_keepalive=10.0)
+    assert corrected_state(hass, vtherm).attributes["status"] == "corrected"
+    assert len(calls) == 1
+    delay = vtherm.safety_manager.safety_delay_min  # 5 min dans cette configuration de test
+
+    # Dernière mesure plus vieille que le délai (VT la garde, sans mode sécurité pour un over_climate).
+    await send_temperature_change_event(vtherm, 17.5, dt_util.now() - timedelta(minutes=delay + 1))
+    await hass.async_block_till_done()
+    assert not vtherm.safety_manager.is_safety_detected
+    await vtherm.async_control_heating(force=True)  # un cycle de VT
+    await hass.async_block_till_done()
+    state = corrected_state(hass, vtherm)
+    assert state.attributes["status"] == "stale_room_temperature" and state.state == "unknown"
+    assert state.attributes["stale_after_min"] == delay and state.attributes["room_measured_at"]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=10, seconds=1))
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+
+    # Nouvelle mesure : l'envoi reprend.
+    await send_temperature_change_event(vtherm, 18.0, dt_util.now())
+    await hass.async_block_till_done()
+    assert corrected_state(hass, vtherm).attributes["status"] == "corrected"
+    assert len(calls) == 2 and calls[-1].data["value"] == float(corrected_state(hass, vtherm).state)
+    await cleanup(hass, vtherm, plugin)
+
+
 async def test_temperature_mode_settings_rules(hass: HomeAssistant, hass_storage, fake_temp_sensor, fake_ext_temp_sensor):
     """Réglages propres au thermostat : gardés en quittant les réglages centraux, enregistrés, refusés pour les centraux."""
     vtherm, _ = await make_vtherm(hass)

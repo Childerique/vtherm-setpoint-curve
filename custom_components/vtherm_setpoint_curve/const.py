@@ -364,6 +364,7 @@ STATUS_TEMPERATURE_MODE = "temperature_mode"
 STATUS_CORRECTED = "corrected"  # température de la pièce corrigée par le décalage
 STATUS_SETPOINT_MODE = "setpoint_mode"  # mode consigne : la température réelle de la pièce
 STATUS_NO_ROOM = "no_room_temperature"  # température de la pièce inconnue : rien à envoyer
+STATUS_STALE_ROOM = "stale_room_temperature"  # plus de mesure de la pièce depuis le délai de sécurité de VT
 
 ATTR_STATUS = "status"
 ATTR_HVAC_MODE = "hvac_mode"
@@ -372,6 +373,8 @@ ATTR_VTHERM_REQUEST = "vtherm_request"
 ATTR_OUTDOOR = "outdoor_temperature"
 ATTR_OUTDOOR_SOURCE = "outdoor_source"
 ATTR_INDOOR = "indoor_temperature"
+ATTR_ROOM_MEASURED_AT = "room_measured_at"  # date de la dernière mesure de la pièce reçue par VT
+ATTR_STALE_DELAY = "stale_after_min"  # délai de sécurité de VT, en minutes
 ATTR_GAP = "gap"
 ATTR_CURVE_OFFSET = "curve_offset"
 ATTR_INDOOR_FACTOR = "indoor_factor"

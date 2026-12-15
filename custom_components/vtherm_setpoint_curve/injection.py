@@ -31,10 +31,18 @@ Quand la mesure de la pièce manque
 ----------------------------------
 VT ignore un capteur de pièce indisponible et garde la dernière température
 reçue, sans limite de durée pour un VTherm over_climate (VT ne le met jamais
-en mode sécurité). Le plugin calcule donc à partir de cette dernière mesure.
-Au démarrage, tant que VT n'a reçu aucune mesure, rien n'est envoyé (statut
-« no_room_temperature ») : les entités de la liste gardent la dernière valeur
-écrite.
+en mode sécurité). Le plugin compare donc lui-même l'âge de cette mesure au
+délai de sécurité réglé dans VT (« safety_delay_min », 60 min par défaut).
+Au-delà, il n'envoie plus rien (statut « stale_room_temperature ») : le
+capteur du plugin passe à « inconnu », et le renvoi régulier n'envoie plus
+rien, pour qu'un climatiseur qui sait le faire revienne à son propre capteur.
+Les entités de la liste gardent la dernière valeur écrite : il n'y a pas de
+bonne valeur à y mettre. L'envoi reprend dès qu'une mesure arrive.
+Même chose au démarrage, tant que VT n'a reçu aucune mesure (statut
+« no_room_temperature »).
+Attention : un capteur qui n'envoie sa mesure que quand elle change peut
+rester silencieux plus longtemps que ce délai quand la température est
+stable ; il faut alors allonger le délai de sécurité dans VT.
 
 Un seul envoi à la fois par entité
 ----------------------------------
@@ -98,6 +106,8 @@ from .const import (
     ATTR_INDOOR_FACTOR,
     ATTR_KEEPALIVE,
     ATTR_OUTDOOR,
+    ATTR_ROOM_MEASURED_AT,
+    ATTR_STALE_DELAY,
     ATTR_SEND_MODE,
     ATTR_TARGETS,
     ATTR_TEMPERATURE_OFFSET,
@@ -110,12 +120,13 @@ from .const import (
     STATUS_NO_ROOM,
     STATUS_NOT_HEAT_COOL,
     STATUS_SETPOINT_MODE,
+    STATUS_STALE_ROOM,
     STATUS_WAITING,
 )
 from .curve import CurveError
 from .targets import InjectionState, ThermostatRuntime
 from .units import temperature_scale
-from .vtherm_access import as_number, find_vtherm_entity, hvac_mode_name
+from .vtherm_access import as_number, find_vtherm_entity, hvac_mode_name, room_measure_age
 
 if TYPE_CHECKING:
     from .runtime import PluginRuntime  # seulement pour les annotations (pas d'import circulaire)
@@ -176,6 +187,13 @@ class InjectionMixin:
         details[ATTR_INDOOR] = room
         if room is None:
             return InjectionState(STATUS_NO_ROOM, None, details)
+        measured, age, delay = room_measure_age(thermostat)
+        if age is not None and delay is not None and age > delay:
+            # VT garde la dernière mesure : elle n'est plus fiable, rien à
+            # envoyer, ni corrigé ni réel (voir plus haut).
+            details[ATTR_ROOM_MEASURED_AT] = measured.isoformat() if measured is not None else None
+            details[ATTR_STALE_DELAY] = delay
+            return InjectionState(STATUS_STALE_ROOM, None, details)
         if own.send_mode != SEND_TEMPERATURE:
             return InjectionState(STATUS_SETPOINT_MODE, room, details)
 
@@ -256,7 +274,7 @@ class InjectionMixin:
         force=False : seulement aux entités qui n'ont pas encore reçu cette
         valeur (comparée telle qu'elle est écrite). force=True (renvoi
         régulier) : à toutes. Rien tant que le plugin n'est pas prêt, ni quand
-        la température de la pièce est inconnue.
+        la température de la pièce est inconnue ou trop ancienne.
         """
         if not self.ready or self.closing:
             return

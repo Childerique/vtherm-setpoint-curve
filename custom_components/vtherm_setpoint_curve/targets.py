@@ -94,7 +94,7 @@ class InjectionState:
 
     value : la température envoyée au climatiseur (corrigée en mode
     « température », réelle sinon) ; None si la température de la pièce est
-    inconnue. status : un des STATUS_* de const.py (STATUS_CORRECTED quand la
+    inconnue ou trop ancienne. status : un des STATUS_* de const.py (STATUS_CORRECTED quand la
     correction est appliquée).
     """
 
