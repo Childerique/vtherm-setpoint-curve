@@ -170,13 +170,20 @@ class ThermostatRuntime(SettingsTarget):
         self.diagnostic = Diagnostic(STATUS_WAITING)
         self._last_logged: float | None = None
         self._warned: str | None = None  # dernier avertissement écrit (pour ne pas le répéter)
-        # Mode « température » (0.9, voir injection.py) : le dernier calcul de
-        # la température corrigée ; la dernière valeur envoyée à chaque entité
-        # de la liste ; les entités dont un problème d'envoi a déjà été signalé
-        # dans le journal ; de quoi arrêter le renvoi régulier (et sa durée,
-        # pour ne le relancer que si elle change).
+        # Mode « température » (0.9, voir injection.py) :
+        # - le dernier calcul de la température corrigée ;
+        # - la dernière valeur écrite dans chaque entité de la liste, telle
+        #   qu'elle est écrite (unité de l'entité, bornes, arrondi) ;
+        # - la valeur qui attend son tour pour chaque entité, et les entités
+        #   dont un envoi est en cours (un seul envoi à la fois par entité) ;
+        # - les entités dont un problème d'envoi a déjà été signalé dans le
+        #   journal ;
+        # - de quoi arrêter le renvoi régulier (et sa durée, pour ne le relancer
+        #   que si elle change).
         self.injection = InjectionState(STATUS_WAITING)
         self.injection_sent: dict[str, float] = {}
+        self.injection_queued: dict[str, float] = {}
+        self.injection_busy: set[str] = set()
         self.injection_warned: set[str] = set()
         self.cancel_keepalive: Callable[[], None] | None = None
         self.keepalive_minutes = 0.0
@@ -204,6 +211,11 @@ class ThermostatRuntime(SettingsTarget):
             self.cancel_keepalive()
             self.cancel_keepalive = None
         self.keepalive_minutes = 0.0
+
+    def stop_injection(self) -> None:
+        """Arrête tout ce qui tourne pour la température corrigée (déchargement, VTherm retiré)."""
+        self.stop_keepalive()
+        self.injection_queued.clear()
 
     # --- journal -----------------------------------------------------------
 

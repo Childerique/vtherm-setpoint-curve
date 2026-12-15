@@ -295,8 +295,15 @@ Cette température part par deux chemins, à combiner si besoin :
 
 En **mode consigne**, ou quand la correction ne s'applique pas (courbe éteinte pour ce thermostat,
 VTherm arrêté, pas de température extérieure, courbe invalide…), c'est la **température réelle** de la
-pièce qui part par ces deux chemins : on peut changer de mode sans rien rebrancher, et le climatiseur
-ne garde jamais une température corrigée périmée.
+pièce qui part par ces deux chemins : on peut changer de mode sans rien rebrancher.
+
+Si le capteur de la pièce devient indisponible, VT garde la dernière température reçue (il ne met
+jamais un VTherm over_climate en mode sécurité) : la température envoyée est calculée à partir de
+cette dernière mesure tant qu'aucune nouvelle n'arrive.
+
+Une valeur n'est renvoyée que si la valeur **écrite** change (après conversion et bornes) : une
+température toujours ramenée à la même borne ne part qu'une fois. Pour chaque entité, un seul envoi
+à la fois : si plusieurs valeurs arrivent pendant un envoi, seule la dernière part ensuite.
 
 **Renvoi régulier** (entité **Courbe température corrigée : renvoi régulier**, en minutes, 0 =
 désactivé) : pour les climatiseurs qui reviennent à leur propre capteur s'ils ne reçoivent plus rien

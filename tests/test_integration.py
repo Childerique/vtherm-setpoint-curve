@@ -2162,6 +2162,67 @@ async def test_temperature_written_to_a_real_input_number(hass: HomeAssistant, f
     await cleanup(hass, vtherm, plugin)
 
 
+async def test_temperature_not_resent_when_written_value_is_the_same(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """La comparaison se fait sur la valeur écrite : ramenée à la même borne, elle n'est pas renvoyée."""
+    vtherm, _ = await make_vtherm(hass)
+    calls = async_mock_service(hass, "input_number", "set_value")
+    fake_target(hass, "input_number.clim_bornes", max=17)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature", temperature_targets=["input_number.clim_bornes"])
+    assert [c.data["value"] for c in calls] == [17.0]
+    # La température corrigée change, mais reste au-dessus de la borne.
+    for room in (17.8, 18.1):
+        await send_temperature_change_event(vtherm, room, dt_util.now())
+        await hass.async_block_till_done()
+        assert float(corrected_state(hass, vtherm).state) > 17
+    assert [c.data["value"] for c in calls] == [17.0]
+    # Sous la borne : la nouvelle valeur part.
+    await send_temperature_change_event(vtherm, 15.0, dt_util.now())
+    await hass.async_block_till_done()
+    assert calls[-1].data["value"] == float(corrected_state(hass, vtherm).state) < 17
+    await cleanup(hass, vtherm, plugin)
+
+
+async def test_temperature_one_write_at_a_time_and_last_value_wins(hass: HomeAssistant, fake_temp_sensor, fake_ext_temp_sensor):
+    """Un seul envoi en cours par entité ; les valeurs arrivées pendant ce temps : seule la dernière part."""
+    import asyncio
+
+    vtherm, _ = await make_vtherm(hass)
+    fake_target(hass)
+    written: list[float] = []
+    in_flight = 0
+    most_in_flight = 0
+    release = asyncio.Event()
+
+    async def _slow_set_value(call):
+        nonlocal in_flight, most_in_flight
+        in_flight += 1
+        most_in_flight = max(most_in_flight, in_flight)
+        await release.wait()
+        written.append(call.data["value"])
+        in_flight -= 1
+
+    hass.services.async_register("input_number", "set_value", _slow_set_value)
+    plugin = await add_plugin(hass)
+    await heat_at(hass, vtherm, 17.5)
+    await change(hass, vtherm, send_mode="temperature")
+    # La première valeur part et reste bloquée ; trois autres arrivent pendant ce temps.
+    runtime = get_runtime(hass)
+    runtime.async_change_settings(runtime.thermostats[vtherm.unique_id], {"temperature_targets": ["input_number.clim_temp"]})
+    await asyncio.sleep(0)
+    for room in (17.8, 18.1, 18.4):
+        await send_temperature_change_event(vtherm, room, dt_util.now(), sleep=False)
+        await asyncio.sleep(0)
+    last = float(corrected_state(hass, vtherm).state)
+    release.set()
+    await hass.async_block_till_done()
+    assert most_in_flight == 1
+    # La première, puis seulement la dernière.
+    assert len(written) == 2 and written[-1] == last
+    await cleanup(hass, vtherm, plugin)
+
+
 async def test_temperature_mode_settings_rules(hass: HomeAssistant, hass_storage, fake_temp_sensor, fake_ext_temp_sensor):
     """Réglages propres au thermostat : gardés en quittant les réglages centraux, enregistrés, refusés pour les centraux."""
     vtherm, _ = await make_vtherm(hass)

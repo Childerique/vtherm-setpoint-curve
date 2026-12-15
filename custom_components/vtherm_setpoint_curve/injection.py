@@ -25,7 +25,24 @@ Où va cette température
 En mode consigne (et quand la correction ne s'applique pas : courbe éteinte,
 VTherm arrêté, pas de température extérieure...), c'est la température réelle
 de la pièce qui part par ces deux chemins : on peut changer de mode sans rien
-rebrancher, et le climatiseur ne garde jamais une température corrigée périmée.
+rebrancher.
+
+Quand la mesure de la pièce manque
+----------------------------------
+VT ignore un capteur de pièce indisponible et garde la dernière température
+reçue, sans limite de durée pour un VTherm over_climate (VT ne le met jamais
+en mode sécurité). Le plugin calcule donc à partir de cette dernière mesure.
+Au démarrage, tant que VT n'a reçu aucune mesure, rien n'est envoyé (statut
+« no_room_temperature ») : les entités de la liste gardent la dernière valeur
+écrite.
+
+Un seul envoi à la fois par entité
+----------------------------------
+Pour chaque entité, un envoi attend la fin du précédent ; si plusieurs valeurs
+arrivent pendant ce temps, seule la dernière part. La dernière valeur calculée
+est donc toujours celle qui arrive en dernier. La comparaison « déjà envoyé »
+se fait sur la valeur telle qu'elle est écrite (unité, bornes, arrondi) : une
+valeur ramenée à la même borne n'est pas renvoyée.
 
 Le renvoi régulier
 ------------------
@@ -46,7 +63,8 @@ Quand le calcul est refait
 - quand VT calcule la consigne à envoyer (adjust) ;
 - quand un réglage change (aperçu immédiat, voir runtime.async_request_update) ;
 - quand l'entité de température extérieure choisie dans la configuration du
-  plugin change (VT ne la connaît pas : voir runtime.load_options).
+  plugin change (VT ne la connaît pas : voir runtime.load_options) ;
+- au renvoi régulier, juste avant d'envoyer.
 
 Attention : la synchronisation de la température de l'appareil de VT
 (« Synchronisation de la température de l'appareil ») écrit elle aussi dans ce
@@ -118,11 +136,14 @@ class InjectionMixin:
     # --- le calcul ----------------------------------------------------------
 
     @callback
-    def async_update_injection(self: PluginRuntime, thermostat_runtime: ThermostatRuntime, thermostat: Any = None) -> None:
+    def async_update_injection(
+        self: PluginRuntime, thermostat_runtime: ThermostatRuntime, thermostat: Any = None, *, force: bool = False
+    ) -> None:
         """Refait le calcul de la température corrigée, la publie, et l'envoie si elle a changé.
 
         thermostat : l'objet Python du VTherm s'il est déjà connu (sinon il est
-        cherché). Ne fait rien pendant le déchargement du plugin.
+        cherché). force=True (renvoi régulier) : envoyée à toutes les entités,
+        même inchangée. Ne fait rien pendant le déchargement du plugin.
         """
         if self.closing:
             return
@@ -137,7 +158,7 @@ class InjectionMixin:
                 state.status,
                 state.details.get(ATTR_INDOOR),
             )
-        self._send_injection(thermostat_runtime, force=False)
+        self._send_injection(thermostat_runtime, force=force)
 
     def injection_state(self: PluginRuntime, thermostat_runtime: ThermostatRuntime, thermostat: Any) -> InjectionState:
         """Ce que doit montrer le capteur « température corrigée » en ce moment.
@@ -209,7 +230,8 @@ class InjectionMixin:
 
                 @callback
                 def _tick(_now: Any) -> None:
-                    self._send_injection(thermostat_runtime, force=True)
+                    # Recalculé d'abord : la valeur renvoyée est toujours à jour.
+                    self.async_update_injection(thermostat_runtime, force=True)
 
                 thermostat_runtime.cancel_keepalive = async_track_time_interval(self.hass, _tick, timedelta(minutes=minutes))
         self.async_update_injection(thermostat_runtime)
@@ -222,9 +244,9 @@ class InjectionMixin:
 
     @callback
     def async_stop_injections(self: PluginRuntime) -> None:
-        """Déchargement du plugin : plus de renvoi régulier."""
+        """Déchargement du plugin : plus de renvoi régulier, plus d'envoi en attente."""
         for thermostat_runtime in self.thermostats.values():
-            thermostat_runtime.stop_keepalive()
+            thermostat_runtime.stop_injection()
 
     # --- l'envoi aux entités de la liste ------------------------------------
 
@@ -232,42 +254,61 @@ class InjectionMixin:
         """Envoie la température aux entités de la liste.
 
         force=False : seulement aux entités qui n'ont pas encore reçu cette
-        valeur. force=True (renvoi régulier) : à toutes. Rien tant que le plugin
-        n'est pas prêt, ni quand la température de la pièce est inconnue.
+        valeur (comparée telle qu'elle est écrite). force=True (renvoi
+        régulier) : à toutes. Rien tant que le plugin n'est pas prêt, ni quand
+        la température de la pièce est inconnue.
         """
         if not self.ready or self.closing:
             return
         targets = thermostat_runtime.settings.temperature_targets
         sent = thermostat_runtime.injection_sent
-        for entity_id in [entity_id for entity_id in sent if entity_id not in targets]:
-            del sent[entity_id]
+        queued = thermostat_runtime.injection_queued
+        for entity_id in [entity_id for entity_id in (*sent, *queued) if entity_id not in targets]:
+            sent.pop(entity_id, None)
+            queued.pop(entity_id, None)
         value = thermostat_runtime.injection.value
         if value is None:
             return
         for entity_id in targets:
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state == STATE_UNAVAILABLE:
+                # Rien de noté : elle recevra la valeur au prochain calcul.
+                sent.pop(entity_id, None)
+                self._warn_target(thermostat_runtime, entity_id, "introuvable ou indisponible")
+                continue
+            written = self._value_for_target(state, value)
             previous = sent.get(entity_id)
-            if not force and previous is not None and math.isclose(previous, value, abs_tol=_SAME_TEMPERATURE):
+            if not force and previous is not None and math.isclose(previous, written, abs_tol=_SAME_TEMPERATURE):
                 continue
             # Noté avant l'envoi : un nouveau calcul pendant l'envoi ne le refait pas.
-            sent[entity_id] = value
-            self.hass.async_create_task(
-                self._async_write_target(thermostat_runtime, entity_id, value),
-                f"vtherm_setpoint_curve {entity_id}",
-            )
+            sent[entity_id] = written
+            queued[entity_id] = written
+            if entity_id not in thermostat_runtime.injection_busy:
+                thermostat_runtime.injection_busy.add(entity_id)
+                self.hass.async_create_task(
+                    self._async_write_queue(thermostat_runtime, entity_id),
+                    f"vtherm_setpoint_curve {entity_id}",
+                )
 
-    async def _async_write_target(self: PluginRuntime, thermostat_runtime: ThermostatRuntime, entity_id: str, value: float) -> None:
-        """Écrit la température dans une entité. Un échec est signalé une fois dans le journal.
+    async def _async_write_queue(self: PluginRuntime, thermostat_runtime: ThermostatRuntime, entity_id: str) -> None:
+        """Écrit les valeurs d'une entité l'une après l'autre, jusqu'à la dernière.
+
+        Une seule tâche par entité : une valeur arrivée pendant un envoi attend
+        sa fin, et remplace celle qui attendait déjà.
+        """
+        try:
+            while not self.closing and (written := thermostat_runtime.injection_queued.pop(entity_id, None)) is not None:
+                await self._async_write_target(thermostat_runtime, entity_id, written)
+        finally:
+            thermostat_runtime.injection_busy.discard(entity_id)
+
+    async def _async_write_target(self: PluginRuntime, thermostat_runtime: ThermostatRuntime, entity_id: str, written: float) -> None:
+        """Écrit la valeur (déjà dans l'unité et les bornes de l'entité). Un échec est signalé une fois dans le journal.
 
         En cas d'échec, la valeur est oubliée pour cette entité : elle sera
         renvoyée au prochain calcul (au prochain cycle de VT au plus tard).
         """
-        state = self.hass.states.get(entity_id)
-        if state is None or state.state == STATE_UNAVAILABLE:
-            self._forget_sent(thermostat_runtime, entity_id, value)
-            self._warn_target(thermostat_runtime, entity_id, "introuvable ou indisponible")
-            return
         domain = entity_id.split(".", 1)[0]
-        written = self._value_for_target(state, value)
         try:
             await self.hass.services.async_call(
                 domain,
@@ -278,7 +319,7 @@ class InjectionMixin:
         except Exception as err:  # noqa: BLE001 - une entité qui refuse ne doit pas casser le plugin
             # Service absent, valeur refusée (hors bornes, vérification du
             # service...), appareil injoignable...
-            self._forget_sent(thermostat_runtime, entity_id, value)
+            self._forget_sent(thermostat_runtime, entity_id, written)
             self._warn_target(thermostat_runtime, entity_id, f"refus ({err})")
             return
         if entity_id in thermostat_runtime.injection_warned:

@@ -244,7 +244,7 @@ class EntitySyncMixin:
         # de bord. Leurs réglages restent enregistrés ; réactivé, le VTherm
         # repart de ces réglages (voir _sync_once).
         for uid in [uid for uid in self.thermostats if uid not in known or known[uid].disabled]:
-            self.thermostats.pop(uid).stop_keepalive()
+            self.thermostats.pop(uid).stop_injection()
             self._pending.discard(uid)
 
     @callback
